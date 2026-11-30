@@ -102,8 +102,8 @@ Each Gemini run starts cold: it sees the working directory but nothing of your c
 
 - **Claude waits for the batch.** Runs are not in the background: a call returns when its last task finishes.
 - **30 minutes per task.** A run is cut off after that, even one that has stopped writing output.
-- **5 tasks per call.** This is a guess at what the plan's rate limit bears, since Google does not publish it. It is one constant, `MAX_PARALLEL`, in [register.tsx](GeminiClaude/hooks/register.tsx).
-- **Parallel only inside one call.** Claude Code runs a plugin tool's calls one at a time, so two separate `delegate` calls run back to back.
+- **5 tasks per call, 5 agy processes at a time.** No more than 5 `agy` runs go at once in a session, across `delegate` calls and Gemini-picked subagents; a run past that waits for a free slot and the band shows it as queued. 5 is a guess at what the plan's rate limit bears, since Google does not publish it. It is one constant, `MAX_PARALLEL`, in [register.tsx](GeminiClaude/hooks/register.tsx).
+- **The limit is per session.** Another Claude Code session, the Haiku manager session included, runs its own copy of the plugin with its own 5 slots.
 - **One working tree.** Parallel tasks edit the same folder, so give them files that do not overlap.
 - **No follow-ups.** A Gemini run cannot be continued; a second question is a new run.
 - **Briefs up to 30,000 characters.** `agy` takes the prompt as a command-line argument. Put long context in a file and name it in the brief.
@@ -144,6 +144,8 @@ Robustness fixes by **Edgar Marcos** ([@emarkoz](https://github.com/emarkoz)), m
 - **Manager-session wording matches read-only mode.** With `readOnly` on, the Haiku manager session is told to relay what the agents found instead of reviewing diffs they cannot leave.
 - **Token counts pinned to agy's real output.** agy reports usage once per model call, and the calls add up to the run's total; a test built from a live run now holds the plugin to that, including when a run ends without its result event.
 - **The model field says what it lists.** `agy models` also offers Claude and GPT-OSS models, so the `delegate` tool no longer calls every slug a Gemini model.
+- **A session-wide cap on agy processes.** At most `MAX_PARALLEL` (5) `agy` runs go at once across separate `delegate` calls and Gemini-picked subagents, not only inside one call; the rest wait in order, shown as queued, and a failed run gives its slot back.
+- **Tests for the paths that had none:** the `askOnSpawn` picker, `/gemini` and `/gemini log`, the agents pane, the band's Details and Hide buttons, and the fallback to agy's install folder when it is not on the `PATH` (tests 31 to 39).
 - **Regression tests** for the hang, the parallel usage count and the failed cleanup write (tests 25 to 27), and the README and PLAN now match the code (30-minute cap, `stream-json`).
 
 Original plugin by [Tu2525](https://github.com/Tu2525/GeminiClaude).

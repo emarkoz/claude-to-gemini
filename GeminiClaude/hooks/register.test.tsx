@@ -58,7 +58,7 @@ async function boot(
   $: any,
   on: any,
   agyRun: (argv: string[]) => Run | Promise<Run> = () => OK,
-  models: Run | 'missing' = { exitCode: 0, stdout: MODELS, stderr: '' },
+  models: Run | 'missing' | 'notOnPath' = { exitCode: 0, stdout: MODELS, stderr: '' },
   failingStoreKey?: string,
 ) {
   const argvs: string[][] = []
@@ -84,6 +84,10 @@ async function boot(
   on('process.run', async (_: any, e: any) => {
     argvs.push([...e.argv])
     if (models === 'missing') throw new Error('ENOENT')
+    if (models === 'notOnPath') {
+      if (e.argv[0] === 'agy') throw new Error('ENOENT')
+      return { value: { exitCode: 0, stdout: MODELS, stderr: '' } }
+    }
     return { value: models }
   })
   // agyRun still answers with the old one-shot envelope; the stub replays it as agy's stream: the envelope as the `result` event.
@@ -506,4 +510,188 @@ test('30 readOnly off: the edit wording is back', { options: { readOnly: false }
   const t = await boot($, on)
   expect(await compose($)).toContain('review any diff it leaves')
   expect(String(t.tools[0]?.description)).toContain('Its edits land in the working tree')
+})
+
+// ---- 0.1.7: the global agy limit, and the paths the tests above never reached ----
+
+test('31 at most 5 agy processes run at once, across separate calls; the rest wait their turn', { timeoutMs: 20000 }, async ($, on) => {
+  const gates: ((r: Run) => void)[] = []
+  const t = await boot($, on, () => new Promise<Run>(res => gates.push(res)))
+  const five = t.batch([1, 2, 3, 4, 5].map(i => ({ model: MODEL, description: `job ${i}`, prompt: `p${i}` })))
+  while (gates.length < 5) await new Promise(r => setTimeout(r, 5))
+  const sixth = t.delegate(MODEL, 'p6', 'job 6')
+  await new Promise(r => setTimeout(r, 50))
+  expect(gates.length).toBe(5) // the sixth waits for a slot
+  let ui = await $.ui.mount(BAND('terminal'))
+  await ui.press({ key: 'agents' })
+  expect(await ui.find({ type: 'Text', text: /queued: 5 agents already running/ })).toBeTruthy()
+  await ui.unmount()
+
+  gates[0]!(OK) // one finishes, the sixth takes its slot
+  while (gates.length < 6) await new Promise(r => setTimeout(r, 5))
+  expect(t.runs().at(-1)![2]).toBe('p6')
+  for (const g of gates.slice(1)) g(OK)
+  expect(text(await five)).toContain('## 5. job 5')
+  expect(text(await sixth)).toContain('pong')
+
+  // Every slot came back: five more start at once.
+  const again = t.batch([1, 2, 3, 4, 5].map(i => ({ model: MODEL, description: `again ${i}`, prompt: `q${i}` })))
+  while (gates.length < 11) await new Promise(r => setTimeout(r, 5))
+  for (const g of gates.slice(6)) g(OK)
+  await again
+})
+
+test('32 a run that fails still frees its slot', { timeoutMs: 20000 }, async ($, on) => {
+  const t = await boot($, on, () => {
+    throw new Error('spawn blew up')
+  })
+  // More failed runs than slots: each one must give its slot back, or the sixth would wait forever.
+  for (let i = 0; i < 7; i++) expect(text(await t.delegate(MODEL, `x${i}`))).toContain('agy did not finish')
+})
+
+const AGENT = (extra: Record<string, unknown> = {}) =>
+  ({ tool: 'Agent', description: 'map the code', prompt: 'find X', subagent_type: 'Explore', tool_use_id: 'tu1', ...extra }) as any
+function askAndClaude(on: any, answer: () => string | Error) {
+  const asked: any[] = []
+  let claudeRan = 0
+  on('tool.call', { tool: 'AskUserQuestion' }, (_: any, e: any) => {
+    asked.push(e)
+    const a = answer()
+    if (a instanceof Error) throw a
+    return { result: { questions: e.questions, answers: { [e.questions[0].question]: a } } }
+  })
+  on('tool.call', { tool: 'Agent' }, () => (claudeRan++, { result: { status: 'completed', content: [{ type: 'text', text: 'claude ran' }] } }))
+  return { asked, claudeRuns: () => claudeRan }
+}
+
+test('33 askOnSpawn: a Gemini pick runs on agy and answers as the Agent tool would', { options: { askOnSpawn: true } }, async ($, on) => {
+  const s = askAndClaude(on, () => 'gemini-4-argon-medium')
+  const t = await boot($, on)
+  const r: any = await $.tool.call(AGENT())
+  const q = s.asked[0].questions[0]
+  expect(q.question).toContain('"map the code"')
+  // Claude first, then up to three models with the favourite families ahead.
+  expect(q.options.map((o: any) => o.label)).toEqual(['Claude (Explore)', 'gemini-4-argon-medium', 'gemini-4-argon-high', 'gemini-4-hydrogen-low'])
+  expect(t.runs().at(-1)![4]).toBe('gemini-4-argon-medium')
+  expect(s.claudeRuns()).toBe(0)
+  expect(r.result.agentId).toBe('gemini-tu1')
+  expect(r.result.resolvedModel).toBe('gemini-4-argon-medium')
+  expect(r.result.content[0].text).toContain('pong')
+})
+
+test("34 askOnSpawn: Claude, a dismissal, a fork or a subagent's own spawn go on to Claude", { options: { askOnSpawn: true } }, async ($, on) => {
+  let answer: string | Error = 'Claude (Explore)'
+  const s = askAndClaude(on, () => answer)
+  const t = await boot($, on)
+  await $.tool.call(AGENT())
+  answer = new Error('dismissed')
+  await $.tool.call(AGENT())
+  expect(s.asked.length).toBe(2)
+  await $.tool.call(AGENT({ subagent_type: 'fork' }))
+  await $.tool.call(AGENT({ agentId: 'sub-1' }))
+  expect(s.asked.length).toBe(2) // never asked for those two
+  expect(s.claudeRuns()).toBe(4)
+  expect(t.runs().length).toBe(0)
+})
+
+test('35 askOnSpawn off (the default): Agent calls are never intercepted', async ($, on) => {
+  const s = askAndClaude(on, () => MODEL)
+  const t = await boot($, on)
+  await $.tool.call(AGENT())
+  expect(s.asked.length).toBe(0)
+  expect(s.claudeRuns()).toBe(1)
+  expect(t.runs().length).toBe(0)
+})
+
+test('36 /gemini shows the band again and opens the pane; /gemini log lists the log', async ($, on) => {
+  const opened: any[] = []
+  on('ui.open', (_: any, e: any) => (opened.push(e), { value: { isPlaced: true } }))
+  const t = await boot($, on)
+  await t.delegate(MODEL, 'x', 'logged run')
+
+  let ui = await $.ui.mount(BAND('terminal'))
+  await ui.press({ key: 'hide' })
+  expect(await ui.find({ type: 'Text', text: /Gemini/ })).toBeFalsy()
+  await ui.unmount()
+
+  const shown: any = await $.command.run({ command: 'gemini' })
+  expect(shown.text).toContain('band shown')
+  expect(opened.at(-1)?.id).toBe('gemini-runs')
+  ui = await $.ui.mount(BAND('terminal'))
+  expect(await ui.find({ type: 'Text', text: /Gemini/ })).toBeTruthy()
+  await ui.unmount()
+
+  const log: any = await $.command.run({ command: 'gemini', args: 'log' } as any)
+  expect(log.text).toContain('session start v')
+  expect(log.text).toContain('run #')
+  expect(log.text).toContain('logged run')
+})
+
+test('37 band buttons: Details opens the pane, Hide hides it, the next run brings it back', async ($, on) => {
+  const opened: any[] = []
+  on('ui.open', (_: any, e: any) => (opened.push(e), { value: { isPlaced: true } }))
+  const t = await boot($, on)
+  let ui = await $.ui.mount(BAND('terminal'))
+  await ui.press({ key: 'details' })
+  expect(opened.map(o => o.id)).toEqual(['gemini-runs'])
+  await ui.press({ key: 'hide' })
+  await ui.unmount()
+  ui = await $.ui.mount(BAND('terminal'))
+  expect(await ui.find({ type: 'Text', text: /ready/ })).toBeFalsy()
+  await ui.unmount()
+
+  await t.delegate(MODEL, 'x', 'wake up')
+  ui = await $.ui.mount(BAND('terminal'))
+  expect(await ui.find({ type: 'Text', text: /wake up/ })).toBeTruthy()
+  await ui.unmount()
+})
+
+const PANE_EL = (surface: 'terminal' | 'desktop') =>
+  ({
+    plugin: 'GeminiClaude',
+    component: 'Pane',
+    requestId: 'gemini-runs',
+    surface,
+    props: { title: 'Gemini agents', isFocused: false, bodyColumns: 80, placement: 'dock', scroll: { offset: 0, bodyRows: 40 }, view: {} },
+  }) as const
+
+const ONE_TOOL = [
+  { event: 'step_update', step_update: { step_type: 'tool', state: 'ACTIVE', tool_name: 'view_file', tool_info: { parameters: { AbsolutePath: 'C:/a.ts' } } } },
+  { event: 'result', result: { status: 'SUCCESS', response: 'ok\n', usage: { total_tokens: 99, thinking_tokens: 0 } } },
+]
+  .map(o => JSON.stringify(o))
+  .join('\n')
+
+for (const surface of ['terminal', 'desktop'] as const) {
+  test(`38 pane on ${surface}: empty state, a finished run with its steps, collapse, log lines`, async ($, on) => {
+    let ran = false
+    const t = await boot($, on, () => ((ran = true), { exitCode: 0, stdout: ONE_TOOL, stderr: '' }))
+    let ui = await $.ui.mount(PANE_EL(surface))
+    expect(await ui.find({ type: 'Text', text: /No Gemini runs yet/ })).toBeTruthy()
+    expect(await ui.find({ type: 'Text', text: /GeminiClaude v0\.1\.7/ })).toBeTruthy()
+    await ui.unmount()
+
+    await t.delegate(MODEL, 'x', 'pane run')
+    expect(ran).toBe(true)
+    ui = await $.ui.mount(PANE_EL(surface))
+    expect(await ui.find({ type: 'Text', text: /No Gemini runs yet/ })).toBeFalsy()
+    expect(await ui.find({ type: 'Text', text: 'pane run' })).toBeTruthy()
+    expect(await ui.find({ type: 'Text', text: /99 tokens · 1 tool calls/ })).toBeTruthy()
+    expect(await ui.find({ type: 'Text', text: /view_file/ })).toBeTruthy()
+    expect(await ui.find({ type: 'Text', text: /run #\d+ ok/ })).toBeTruthy() // the log tail
+    await ui.press({ key: 'steps' })
+    expect(await ui.find({ type: 'Text', text: /view_file/ })).toBeFalsy()
+    await ui.press({ key: 'steps' })
+    expect(await ui.find({ type: 'Text', text: /view_file/ })).toBeTruthy()
+    await ui.unmount()
+  })
+}
+
+test("39 agy not on PATH: the installer's LOCALAPPDATA copy is used", async ($, on) => {
+  const exe = `${LOCAL}\\agy\\bin\\agy.exe`
+  const t = await boot($, on, () => OK, 'notOnPath')
+  expect(t.argvs.slice(0, 2).map(a => a[0])).toEqual(['agy', exe])
+  expect(t.tools.length).toBe(1)
+  await t.delegate(MODEL, 'x')
+  expect(t.runs().at(-1)![0]).toBe(exe)
 })

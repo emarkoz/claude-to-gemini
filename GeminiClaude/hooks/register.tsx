@@ -21,7 +21,7 @@ const MAX_RUN = 30 * 60_000
 const MAX_STEPS = 25
 const PANE = 'gemini-runs'
 // ponytail: keep in step with plugin.json by hand; no manifest read from a module.
-const VERSION = '0.1.6'
+const VERSION = '0.1.7'
 // Windows caps a command line at 32767 characters, and agy takes the prompt only as an argument.
 const MAX_PROMPT = 30_000
 // ponytail: a guess at what the plan's unpublished rate limit bears; raise it if runs don't get throttled.
@@ -231,7 +231,7 @@ export const register: Register = (on, options) => {
       return { result: `Give 1 to ${MAX_PARALLEL} tasks in \`tasks\`, each with model, description and prompt.` }
     const unknown = tasks.find(t => t.model !== undefined && t.model !== AUTO && !models.includes(t.model))
     if (unknown) return { result: `Unknown model "${unknown.model}". Available: ${AUTO}, ${models.join(', ')}` }
-    // The engine runs this tool's calls one at a time, so the fan-out happens here, inside one call.
+    // The fan-out happens here, inside one call; takeSlot caps agy processes across calls at MAX_PARALLEL.
     // allSettled: one task that throws must not drop its siblings' replies while their agy processes run on.
     const settled = await Promise.allSettled(
       tasks.map(async t => {
@@ -496,6 +496,29 @@ async function listModels($: EngineInterface): Promise<string[]> {
   return []
 }
 
+/// agy processes running now, across every delegate call and Gemini-picked subagent of this session.
+let active = 0
+/// Runs waiting for a slot, oldest first; each is handed the slot a finishing run gives up.
+const waiting: (() => void)[] = []
+const hasFreeSlot = () => active < MAX_PARALLEL
+/// Waits for one of the MAX_PARALLEL slots and resolves to its release, which is safe to call more than once.
+/// Bounds this session only: another Claude Code session (a manager session too) is another process with its own.
+function takeSlot(): Promise<() => void> {
+  let released = false
+  const release = () => {
+    if (released) return
+    released = true
+    const nextRun = waiting.shift()
+    if (nextRun) nextRun() // the slot passes straight on, so `active` stays as it is
+    else active--
+  }
+  if (hasFreeSlot()) {
+    active++
+    return Promise.resolve(release)
+  }
+  return new Promise(resolve => waiting.push(() => resolve(release)))
+}
+
 /// Runs one headless agy task and answers its reply, or why it failed. The band above the prompt follows it.
 async function runAgy($: EngineInterface, model: string, prompt: string, label: string): Promise<string> {
   const started = Date.now()
@@ -506,7 +529,13 @@ async function runAgy($: EngineInterface, model: string, prompt: string, label: 
     await inOrder(() => update($, running, runs => [...runs, { id, model, label, started, activity: 'starting…' }]))
     await update($, isHidden, () => false)
     await note($, `run #${id} start ${model}: ${label}`)
-    out = await callAgy($, model, prompt, patch)
+    if (!hasFreeSlot()) await patch({ activity: `queued: ${MAX_PARALLEL} agents already running…` })
+    const release = await takeSlot()
+    try {
+      out = await callAgy($, model, prompt, patch)
+    } finally {
+      release()
+    }
     return out.text
   } catch (err) {
     await note($, `run #${id} threw: ${err instanceof Error ? (err.stack ?? err.message) : String(err)}`)

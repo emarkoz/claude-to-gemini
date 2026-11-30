@@ -63,7 +63,7 @@ What it does:
 
 - **30-minute cap:** a run streams through `$.process.spawn` (`--output-format stream-json`) and is stopped after 30 minutes by its own timer (`$.clock.after`), so a silent hang is cut too.
 - **No thinking text:** agy's stream gives a `thinking_tokens` count per step, not the reasoning itself.
-- **Parallel only inside one call:** the engine runs this tool's calls one at a time (measured 2026-11-14: two calls in one message ran back to back), so several Geminis work at once only as `tasks` of one call, and Claude waits for all of them. The cap of 5 is a guess at the plan's rate limit.
+- **Parallel only inside one call:** the engine runs this tool's calls one at a time (measured 2026-11-14: two calls in one message ran back to back), so several Geminis work at once only as `tasks` of one call, and Claude waits for all of them. The cap of 5 is a guess at the plan's rate limit. Since 0.1.7 the cap also holds across calls: a module-level slot counter (`takeSlot`) lets at most 5 `agy` processes run at once in the session, so a Gemini-picked subagent (`askOnSpawn`) beside a delegate batch, or an engine that someday runs tool calls together, waits its turn instead of going past it. Another session is another process with its own counter.
 - **Shared working tree:** parallel runs edit the same folder, so give them files that don't overlap.
 - **No follow-ups:** a Gemini subagent can't be continued with SendMessage, and it starts with none of this conversation's context.
 - **Unpublished quota:** the Pro plan's limit resets every 5 hours up to a weekly cap, and Google gives no numbers.

@@ -102,8 +102,8 @@ Cada ejecución de Gemini empieza de cero: ve el directorio de trabajo pero nada
 
 - **Claude espera al lote.** Las ejecuciones no van en segundo plano: una llamada vuelve cuando termina su última tarea.
 - **30 minutos por tarea.** Pasado ese tiempo la ejecución se corta, incluso si ha dejado de producir salida.
-- **5 tareas por llamada.** Es una estimación de lo que aguanta el límite de uso del plan, ya que Google no lo publica. Es una sola constante, `MAX_PARALLEL`, en [register.tsx](GeminiClaude/hooks/register.tsx).
-- **Paralelo solo dentro de una llamada.** Claude Code ejecuta las llamadas a una herramienta de plugin de una en una, así que dos llamadas `delegate` separadas van una tras otra.
+- **5 tareas por llamada, 5 procesos agy a la vez.** En una sesión no corren más de 5 ejecuciones de `agy` al mismo tiempo, sumando llamadas a `delegate` y subagentes enviados a Gemini; las que pasan de ahí esperan una plaza libre y la barra las muestra en cola. 5 es una estimación de lo que aguanta el límite de uso del plan, ya que Google no lo publica. Es una sola constante, `MAX_PARALLEL`, en [register.tsx](GeminiClaude/hooks/register.tsx).
+- **El límite es por sesión.** Otra sesión de Claude Code, incluida la sesión gestora de Haiku, ejecuta su propia copia del plugin con sus propias 5 plazas.
 - **Un solo árbol de trabajo.** Las tareas en paralelo editan la misma carpeta, así que asígnales archivos que no se solapen.
 - **Sin seguimiento.** Una ejecución de Gemini no se puede continuar; una segunda pregunta es una ejecución nueva.
 - **Instrucciones de hasta 30 000 caracteres.** `agy` recibe el prompt como argumento de línea de comandos. Pon el contexto largo en un archivo y nómbralo en las instrucciones.
@@ -144,6 +144,8 @@ Correcciones de robustez de **Edgar Marcos** ([@emarkoz](https://github.com/emar
 - **El texto de la sesión gestora coincide con el modo solo lectura.** Con `readOnly` activado, a la sesión gestora de Haiku se le pide que transmita lo que encontraron los agentes, en lugar de revisar diffs que no pueden dejar.
 - **El recuento de tokens queda fijado a la salida real de agy.** agy informa del uso una vez por llamada al modelo y esas llamadas suman el total de la ejecución; una prueba construida a partir de una ejecución real asegura que el plugin lo respete, incluso cuando una ejecución termina sin su evento final.
 - **El campo de modelo describe lo que lista.** `agy models` también ofrece modelos de Claude y GPT-OSS, así que la herramienta `delegate` ya no llama modelo Gemini a todos.
+- **Límite de procesos agy para toda la sesión.** Como máximo `MAX_PARALLEL` (5) ejecuciones de `agy` a la vez entre llamadas `delegate` distintas y subagentes enviados a Gemini, no solo dentro de una llamada; el resto espera en orden, se muestra en cola, y una ejecución fallida devuelve su plaza.
+- **Pruebas para lo que no tenía ninguna:** el selector `askOnSpawn`, `/gemini` y `/gemini log`, el panel de agentes, los botones Details y Hide de la barra, y el uso de la carpeta de instalación de agy cuando no está en el `PATH` (pruebas 31 a 39).
 - **Pruebas de regresión** para el bloqueo, el recuento de uso en paralelo y la escritura de limpieza fallida (pruebas 25 a 27); además, el README y el PLAN coinciden ahora con el código (límite de 30 minutos, `stream-json`).
 
 Plugin original de [Tu2525](https://github.com/Tu2525/GeminiClaude).
