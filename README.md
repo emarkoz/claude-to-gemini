@@ -87,6 +87,7 @@ Each Gemini run starts cold: it sees the working directory but nothing of your c
 
 | Option | Default | What it does |
 | --- | --- | --- |
+| `readOnly` | on | Gemini agents can read and search files but cannot edit files, run commands or use MCP tools. Each run gets session-only agy deny rules (`write_file(*)`, `command(*)`, `mcp(*)`, `execute_url(*)`), which win over any allow rule and over trusted workspaces in agy's own settings; your agy settings file is not touched. Off: agy's settings decide. |
 | `askOnSpawn` | off | Before a Claude subagent starts, asks whether to run it on a Gemini model instead. Offers up to three models, Hydrogen and Argon first. |
 | `managerSession` | on | Delegate calls lock the chat, so Claude opens a separate Haiku session that runs the Gemini agents and reports back. Off: delegate runs in the main chat. Needs the desktop app's session tools; a plain terminal falls back to a direct call. |
 | `autoHaiku` | off | Before a Claude subagent starts, judges its brief and runs a trivial one (a lookup, a search, a small edit) on Haiku, without asking. A model Claude names is kept. |
@@ -132,6 +133,7 @@ Robustness fixes by **Edgar Marcos** ([@emarkoz](https://github.com/emarkoz)), m
 - **The band never sticks on "running".** Each cleanup step after a run is guarded on its own, so a failed store write can no longer leave a finished run shown as running.
 - **One failing task keeps its siblings' replies.** Parallel tasks are gathered with `Promise.allSettled`; a task that fails reports its error in its own section instead of failing the whole call.
 - **Silent hangs are cut.** The 30-minute cap runs on its own timer (`$.clock.after`), so an `agy` run that stops writing output is stopped too.
+- **Read-only by default.** A new `readOnly` option (on) passes session-only deny rules to every agy run, so Gemini can read and search but cannot edit files, run commands or use MCP tools, even when agy's own settings allow them or trust the folder. Tested live: with the rules, reads work and writes and commands are refused by agy itself.
 - **Regression tests** for the hang, the parallel usage count and the failed cleanup write (tests 25 to 27), and the README and PLAN now match the code (30-minute cap, `stream-json`).
 
 Original plugin by [Tu2525](https://github.com/Tu2525/GeminiClaude).

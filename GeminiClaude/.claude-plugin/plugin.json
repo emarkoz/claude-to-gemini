@@ -1,12 +1,18 @@
 {
   "name": "GeminiClaude",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "author": { "name": "Tu2525" },
   "license": "MIT",
   "repository": "https://github.com/Tu2525/GeminiClaude",
   "types": "./types/index.d.ts",
   "description": "Offer Gemini models (Antigravity CLI, agy) alongside Claude subagents",
   "userConfig": {
+    "readOnly": {
+      "type": "boolean",
+      "title": "Gemini runs read-only",
+      "description": "Gemini agents can read and search files but cannot edit files, run commands or use MCP tools, whatever agy's own settings allow. Turn off to let agy's settings decide.",
+      "default": true
+    },
     "managerSession": {
       "type": "boolean",
       "title": "Manage Gemini agents from a Haiku session",

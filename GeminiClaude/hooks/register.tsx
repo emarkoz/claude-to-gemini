@@ -21,12 +21,19 @@ const MAX_RUN = 30 * 60_000
 const MAX_STEPS = 25
 const PANE = 'gemini-runs'
 // ponytail: keep in step with plugin.json by hand; no manifest read from a module.
-const VERSION = '0.1.2'
+const VERSION = '0.1.3'
 // Windows caps a command line at 32767 characters, and agy takes the prompt only as an argument.
 const MAX_PROMPT = 30_000
 // ponytail: a guess at what the plan's unpublished rate limit bears; raise it if runs don't get throttled.
 const MAX_PARALLEL = 5
 const MAX_RECENT = 5
+/// Session-only agy rules for read-only runs: deny wins over any allow in the user's agy settings, and over
+/// trusted workspaces, which otherwise auto-approve writes. Reads stay allowed.
+const READ_ONLY_SETTINGS = JSON.stringify({
+  permissions: { deny: ['write_file(*)', 'command(*)', 'mcp(*)', 'execute_url(*)'] },
+})
+/// Whether agy runs read-only (the `readOnly` option, on unless turned off); settled at registration.
+let readOnly = true
 
 /// Model slugs `agy models` listed at session start; empty when agy is missing.
 let models: string[] = []
@@ -65,6 +72,7 @@ Effort is high when the prompt asks to think hard or be careful, or touches secu
 const FAMILY: Record<Tier, string> = { S: 'hydrogen', M: 'argon', L: 'argon' }
 
 export const register: Register = (on, options) => {
+  readOnly = options.readOnly !== false
   on('session.start', async ($, e, next) => {
     // A reload mid-run would otherwise leave the band stuck on "running"; runs found here died with the last session.
     const lost = await read($, running)
@@ -84,7 +92,10 @@ export const register: Register = (on, options) => {
         'Whenever you consider spawning a subagent with the Agent tool, weigh this as an alternative: ' +
         'Gemini models are cheaper on Claude usage and suit routine coding, search and review. ' +
         'Each run starts cold in the session working directory with no memory of this conversation, ' +
-        'so give it a complete brief. Its edits land in the working tree: review the diff before relying on it. ' +
+        'so give it a complete brief. ' +
+        (readOnly
+          ? 'It runs read-only: it can read and search files but cannot edit files, run commands or use MCP tools, so give it reading, searching and review work and make any edits yourself. '
+          : 'Its edits land in the working tree: review the diff before relying on it. ') +
         `Takes 1 to ${MAX_PARALLEL} tasks: several tasks run in parallel, one agy process each, and their replies ` +
         'come back together. Separate calls to this tool run one after another, so put work that should happen ' +
         'at once in one call, and give parallel tasks files that do not overlap. ' +
@@ -193,7 +204,9 @@ export const register: Register = (on, options) => {
       'Gemini subagents: the user has Gemini models available through the Antigravity CLI. ' +
       'For routine, self-contained work (searching, reading many files, simple edits, first-pass review), ' +
       'consider the mcp__GeminiClaude__delegate tool instead of a Claude subagent: write a complete brief, ' +
-      'since it starts with no context, and review any diff it leaves. Prefer Claude for design-heavy or ' +
+      'since it starts with no context, ' +
+      (readOnly ? 'and make any edits yourself: Gemini runs read-only (no edits, commands or MCP tools). ' : 'and review any diff it leaves. ') +
+      'Prefer Claude for design-heavy or ' +
       'conversation-dependent work. If the user names a Gemini model (hydrogen, argon, flash), use it; otherwise leave model out and the arne judge picks model and effort. ' +
       `To have several Gemini agents work at once, list them as \`tasks\` in one call (up to ${MAX_PARALLEL}): ` +
       'they run in parallel, while separate calls run one after another.' +
@@ -597,7 +610,9 @@ async function callAgy(
   })
   const timer = $.clock.after(MAX_RUN, () => fire())
   try {
-    const proc = $.process.spawn({ argv: [agy, '-p', prompt, '--model', model, '--output-format', 'stream-json'] })
+    const proc = $.process.spawn({
+      argv: [agy, '-p', prompt, '--model', model, '--output-format', 'stream-json', ...(readOnly ? ['--settings', READ_ONLY_SETTINGS] : [])],
+    })
     await patch({ activity: 'thinking…' })
     for (;;) {
       const n = await Promise.race([proc.next(), timedOut])

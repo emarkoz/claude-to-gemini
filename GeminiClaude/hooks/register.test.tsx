@@ -35,6 +35,7 @@ const FAIL = {
 }
 type Run = { exitCode: number; stdout: string; stderr: string }
 const MODEL = 'gemini-3.8-flash-low'
+const READ_ONLY = '{"permissions":{"deny":["write_file(*)","command(*)","mcp(*)","execute_url(*)"]}}'
 const LOCAL = 'C:\\L'
 const BAND = (surface: 'terminal' | 'desktop') =>
   ({
@@ -126,6 +127,12 @@ test('3 success returns pong with exact argv', async ($, on) => {
   const t = await boot($, on)
   const r = text(await t.delegate(MODEL, 'say pong'))
   expect(r.startsWith('pong')).toBe(true)
+  expect(t.runs()).toEqual([['agy', '-p', 'say pong', '--model', MODEL, '--output-format', 'stream-json', '--settings', READ_ONLY]])
+})
+
+test('3b readOnly off: no session deny rules', { options: { readOnly: false } }, async ($, on) => {
+  const t = await boot($, on)
+  await t.delegate(MODEL, 'say pong')
   expect(t.runs()).toEqual([['agy', '-p', 'say pong', '--model', MODEL, '--output-format', 'stream-json']])
 })
 
