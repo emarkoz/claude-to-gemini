@@ -1,5 +1,7 @@
 # GeminiClaude
 
+English · [Español](README.es.md)
+
 A Claude Code plugin that lets Claude hand routine work to Google's Gemini models. Claude writes the brief, the [Antigravity CLI](https://antigravity.google/docs/getting-started/?tab=cli) (`agy`) runs it on a Gemini model, and the reply comes back to Claude like a subagent's result.
 
 Use it to keep Claude usage for the work that needs Claude. Searches across many files, first-pass reviews and simple edits go to Gemini, which runs on your Google AI plan instead.
@@ -39,6 +41,8 @@ Answer `y` to add the marketplace, then pick a scope. Or from a shell:
 claude plugin install GeminiClaude --marketplace Tu2525/GeminiClaude
 ```
 
+To install this fork, use `emarkoz/GeminiClaude` instead of `Tu2525/GeminiClaude`.
+
 In the desktop app, where `/plugin` does not run: click + next to the prompt box, then Plugins, Add marketplace with `Tu2525/GeminiClaude`, then Add plugin.
 
 ## Set up agy
@@ -71,6 +75,8 @@ In the desktop app, where `/plugin` does not run: click + next to the prompt box
 
 Start a new Claude Code session afterwards. If `agy` is missing or signed out, the plugin stays out of the way and the status line says `gemini: agy not found or signed out`.
 
+With `readOnly` on (the default), the plugin adds its own deny rules to every run, so the write and command permissions in step 4 only count once you turn `readOnly` off.
+
 ## Use it
 
 Ask Claude in plain words:
@@ -81,13 +87,13 @@ Ask Claude in plain words:
 
 Claude also picks Gemini by itself for routine, self-contained work. Name a model family (hydrogen, argon, flash) and it uses that one. The models offered are whatever `agy models` lists for your account.
 
-Each Gemini run starts cold: it sees the working directory but nothing of your conversation, so Claude has to write it a complete brief. Its edits land in your working tree, and Claude is told to review the diff before relying on it.
+Each Gemini run starts cold: it sees the working directory but nothing of your conversation, so Claude has to write it a complete brief. With `readOnly` off, its edits land in your working tree, and Claude is told to review the diff before relying on it.
 
 ## Options
 
 | Option | Default | What it does |
 | --- | --- | --- |
-| `readOnly` | on | Gemini agents can read and search files but cannot edit files, run commands or use MCP tools. Each run gets session-only agy deny rules (`write_file(*)`, `command(*)`, `mcp(*)`, `execute_url(*)`), which win over any allow rule and over trusted workspaces in agy's own settings; your agy settings file is not touched. agy has no file search or directory listing of its own (it searches through shell commands and MCP tools), so a read-only run can only read files it is given by path: Claude finds the files with its own search tools and names each one by absolute path in the brief. Off: agy's settings decide. |
+| `readOnly` | on | Gemini agents can read files but cannot edit files, run commands or use MCP tools. Each run gets session-only agy deny rules (`write_file(*)`, `command(*)`, `mcp(*)`, `execute_url(*)`), which win over any allow rule and over trusted workspaces in agy's own settings; your agy settings file is not touched. agy has no file search or directory listing of its own (it searches through shell commands and MCP tools), so a read-only run can only read files it is given by path: Claude finds the files with its own search tools and names each one by absolute path in the brief. Off: agy's settings decide. |
 | `askOnSpawn` | off | Before a Claude subagent starts, asks whether to run it on a Gemini model instead. Offers up to three models, Hydrogen and Argon first. |
 | `managerSession` | on | Delegate calls lock the chat, so Claude opens a separate Haiku session that runs the Gemini agents and reports back. Off: delegate runs in the main chat. Needs the desktop app's session tools; a plain terminal falls back to a direct call. |
 | `autoHaiku` | off | Before a Claude subagent starts, judges its brief and runs a trivial one (a lookup, a search, a small edit) on Haiku, without asking. A model Claude names is kept. |
@@ -136,6 +142,8 @@ Robustness fixes by **Edgar Marcos** ([@emarkoz](https://github.com/emarkoz)), m
 - **Read-only by default.** A new `readOnly` option (on) passes session-only deny rules to every agy run, so Gemini can read and search but cannot edit files, run commands or use MCP tools, even when agy's own settings allow them or trust the folder. Tested live: with the rules, reads work and writes and commands are refused by agy itself. Since agy can't search or list without commands, Claude is told to find the files first and pass absolute paths.
 - **The arne judge reads Haiku's verdict reliably.** It takes the first complete JSON object in the reply, so prose or extra braces around the verdict no longer make it fall back to M · medium.
 - **Manager-session wording matches read-only mode.** With `readOnly` on, the Haiku manager session is told to relay what the agents found instead of reviewing diffs they cannot leave.
+- **Token counts pinned to agy's real output.** agy reports usage once per model call, and the calls add up to the run's total; a test built from a live run now holds the plugin to that, including when a run ends without its result event.
+- **The model field says what it lists.** `agy models` also offers Claude and GPT-OSS models, so the `delegate` tool no longer calls every slug a Gemini model.
 - **Regression tests** for the hang, the parallel usage count and the failed cleanup write (tests 25 to 27), and the README and PLAN now match the code (30-minute cap, `stream-json`).
 
 Original plugin by [Tu2525](https://github.com/Tu2525/GeminiClaude).

@@ -115,6 +115,10 @@ test('1 model enum is the 7 slugs in order', async ($, on) => {
   expect(t.tools.length).toBe(1)
   expect(t.tools[0].name).toBe('delegate')
   expect(t.tools[0].inputSchema.properties.tasks.items.properties.model.enum).toEqual(['auto', ...SLUGS])
+  // agy also lists Claude and GPT-OSS models; the field must not call them all Gemini.
+  const about = t.tools[0].inputSchema.properties.tasks.items.properties.model.description
+  expect(about).toContain('Claude or GPT-OSS')
+  expect(about).not.toContain('The Gemini model slug')
 })
 
 test('2 agy missing: no tool, status says so', async ($, on) => {
@@ -429,6 +433,33 @@ test('22 stream-json: tool steps are counted and the result event is the reply',
   expect(await ui.find({ type: 'Text', text: /1 tools/ })).toBeTruthy()
   await ui.unmount()
 })
+
+// Usage from a real agy 1.5.9 run that read two files: one entry per model call, and the result event is their sum.
+const STEP_USAGE = [
+  { input_tokens: 11306, output_tokens: 82, thinking_tokens: 0, cache_read_tokens: 0, total_tokens: 11388 },
+  { input_tokens: 2428, output_tokens: 3, thinking_tokens: 0, cache_read_tokens: 9259, total_tokens: 2431 },
+]
+const RESULT_USAGE = { input_tokens: 13734, output_tokens: 85, thinking_tokens: 0, cache_read_tokens: 9259, total_tokens: 13819 }
+const twoCalls = (withResult: boolean) =>
+  [
+    { event: 'init', init: { model: MODEL } },
+    { event: 'step_update', step_update: { step_type: 'agent_response', state: 'DONE', usage: STEP_USAGE[0] } },
+    { event: 'step_update', step_update: { step_type: 'tool', state: 'ACTIVE', tool_name: 'view_file' } },
+    { event: 'step_update', step_update: { step_type: 'agent_response', state: 'ACTIVE', text_delta: 'MIT' } },
+    { event: 'step_update', step_update: { step_type: 'agent_response', state: 'DONE', usage: STEP_USAGE[1] } },
+    ...(withResult ? [{ event: 'result', result: { status: 'SUCCESS', response: 'MIT\n', usage: RESULT_USAGE } }] : []),
+  ]
+    .map((o) => JSON.stringify(o))
+    .join('\n')
+for (const withResult of [true, false]) {
+  test(`28 per-step usage adds up to agy's total (${withResult ? 'result event' : 'no result event'})`, async ($, on) => {
+    const t = await boot($, on, () => ({ exitCode: withResult ? 0 : 1, stdout: twoCalls(withResult), stderr: '' }))
+    await t.delegate(MODEL, 'x')
+    const ui = await $.ui.mount(BAND('terminal'))
+    expect(await ui.find({ type: 'Text', text: /13.?819 tokens/ })).toBeTruthy()
+    await ui.unmount()
+  })
+}
 
 test('25 a run that hangs without output is still cut by the time cap', async ($, on) => {
   // The cap's timer fires at once; agy never writes and never exits.

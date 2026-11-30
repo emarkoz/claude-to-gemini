@@ -21,7 +21,7 @@ const MAX_RUN = 30 * 60_000
 const MAX_STEPS = 25
 const PANE = 'gemini-runs'
 // ponytail: keep in step with plugin.json by hand; no manifest read from a module.
-const VERSION = '0.1.5'
+const VERSION = '0.1.6'
 // Windows caps a command line at 32767 characters, and agy takes the prompt only as an argument.
 const MAX_PROMPT = 30_000
 // ponytail: a guess at what the plan's unpublished rate limit bears; raise it if runs don't get throttled.
@@ -117,7 +117,9 @@ export const register: Register = (on, options) => {
                 model: {
                   type: 'string',
                   enum: [AUTO, ...models],
-                  description: `The Gemini model slug, or "${AUTO}" (the default) to let the arne judge pick model and effort`,
+                  description:
+                    `The agy model slug: a Gemini model, or one of the Claude or GPT-OSS models agy also offers; ` +
+                    `or "${AUTO}" (the default) to let the arne judge pick a Gemini model and effort`,
                 },
                 description: { type: 'string', description: 'A short (3-5 word) description of the task' },
                 prompt: { type: 'string', description: 'The complete brief for the Gemini agent' },
@@ -627,6 +629,8 @@ async function callAgy(
           await patch({ activity: 'writing reply…' })
         }
       }
+      // agy reports usage per model call, not running totals: the steps add up to the result event's usage
+      // (checked against agy 1.5.9). Summing them keeps the band live and is the fallback when no result arrives.
       if (s.usage) {
         tokens += s.usage.total_tokens ?? 0
         thinking += s.usage.thinking_tokens ?? 0
