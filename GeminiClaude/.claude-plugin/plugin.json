@@ -1,6 +1,6 @@
 {
   "name": "GeminiClaude",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "author": { "name": "Tu2525" },
   "license": "MIT",
   "repository": "https://github.com/Tu2525/GeminiClaude",
@@ -12,6 +12,12 @@
       "title": "Gemini runs read-only",
       "description": "Gemini agents can read and search files but cannot edit files, run commands or use MCP tools, whatever agy's own settings allow. Turn off to let agy's settings decide.",
       "default": true
+    },
+    "projectWrites": {
+      "type": "boolean",
+      "title": "Gemini may write inside the project",
+      "description": "With readOnly on, let Gemini create and edit files inside the session's folder (never .git). It still cannot run commands, use MCP tools or write anywhere else, and Claude is told to check and fix whatever it writes. Ignored when the session folder is your home folder, a drive root, or a folder that holds your home folder.",
+      "default": false
     },
     "managerSession": {
       "type": "boolean",

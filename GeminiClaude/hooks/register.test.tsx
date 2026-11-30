@@ -60,6 +60,7 @@ async function boot(
   agyRun: (argv: string[]) => Run | Promise<Run> = () => OK,
   models: Run | 'missing' | 'notOnPath' = { exitCode: 0, stdout: MODELS, stderr: '' },
   failingStoreKey?: string,
+  cwd = '/',
 ) {
   const argvs: string[][] = []
   const tools: any[] = []
@@ -104,7 +105,7 @@ async function boot(
     return { value: { code: r.exitCode, signal: null } }
   })
   on('session.start', (_: any, e: any) => ({ cwd: e.cwd }))
-  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await $.session.start({ cwd, surface: 'terminal', isInteractive: true })
   const delegate = (model: string, prompt: string, description = 'd') =>
     $.tool.call({ tool: 'mcp__GeminiClaude__delegate', tasks: [{ model, description, prompt }] })
   const batch = (tasks: { model: string; description: string; prompt: string }[]) =>
@@ -142,6 +143,43 @@ test('3b readOnly off: no session deny rules', { options: { readOnly: false } },
   const t = await boot($, on)
   await t.delegate(MODEL, 'say pong')
   expect(t.runs()).toEqual([['agy', '-p', 'say pong', '--model', MODEL, '--output-format', 'stream-json']])
+})
+
+// ---- 0.1.8: projectWrites. The env stub answers every key with LOCAL, so the home folder is C:\L. ----
+const PROJECT_WRITE = '{"permissions":{"deny":["write_file(.git/)","command(*)","mcp(*)","execute_url(*)"]}}'
+const PROJ = 'C:\\L\\proj'
+
+test('3c projectWrites in a project folder: accept-edits mode, .git and commands denied', { options: { projectWrites: true } }, async ($, on) => {
+  const t = await boot($, on, undefined, undefined, undefined, PROJ)
+  await t.delegate(MODEL, 'say pong')
+  expect(t.runs()).toEqual([
+    ['agy', '-p', 'say pong', '--model', MODEL, '--output-format', 'stream-json', '--mode', 'accept-edits', '--settings', PROJECT_WRITE],
+  ])
+  const about = String(t.tools[0]?.description)
+  expect(about).toContain(PROJ)
+  expect(about).toContain('fix its mistakes')
+})
+
+for (const [name, cwd] of [['the home folder', 'C:\\L'], ['home with a trailing slash', 'c:/l/'], ['a drive root', 'C:\\'], ['a bare drive letter', 'C:'],['the filesystem root', '/'], ['an unknown cwd', '']] as const)
+  test(`3d projectWrites falls back to read-only in ${name}`, { options: { projectWrites: true } }, async ($, on) => {
+    const t = await boot($, on, undefined, undefined, undefined, cwd)
+    await t.delegate(MODEL, 'say pong')
+    expect(t.runs()).toEqual([['agy', '-p', 'say pong', '--model', MODEL, '--output-format', 'stream-json', '--settings', READ_ONLY]])
+  })
+
+test('3e projectWrites with readOnly off: agy settings decide, no session rules', { options: { readOnly: false, projectWrites: true } }, async ($, on) => {
+  const t = await boot($, on, undefined, undefined, undefined, PROJ)
+  await t.delegate(MODEL, 'say pong')
+  expect(t.runs()).toEqual([['agy', '-p', 'say pong', '--model', MODEL, '--output-format', 'stream-json']])
+})
+
+test('3f projectWrites: Claude is told to check and fix what Gemini writes', { options: { projectWrites: true } }, async ($, on) => {
+  on('prompt.compose', (_: any, e: any) => ({ sections: e.sections }))
+  await boot($, on, undefined, undefined, undefined, PROJ)
+  const prompt = await compose($)
+  expect(prompt).toContain(JSON.stringify(PROJ).slice(1, -1)) // compose() hands back JSON, backslashes escaped
+  expect(prompt).toContain('fix every mistake')
+  expect(prompt).not.toContain('Gemini runs read-only')
 })
 
 test('4 unknown model is refused without running', async ($, on) => {
@@ -668,7 +706,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
     const t = await boot($, on, () => ((ran = true), { exitCode: 0, stdout: ONE_TOOL, stderr: '' }))
     let ui = await $.ui.mount(PANE_EL(surface))
     expect(await ui.find({ type: 'Text', text: /No Gemini runs yet/ })).toBeTruthy()
-    expect(await ui.find({ type: 'Text', text: /GeminiClaude v0\.1\.7/ })).toBeTruthy()
+    expect(await ui.find({ type: 'Text', text: /GeminiClaude v0\.1\.8/ })).toBeTruthy()
     await ui.unmount()
 
     await t.delegate(MODEL, 'x', 'pane run')

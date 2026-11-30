@@ -21,7 +21,7 @@ const MAX_RUN = 30 * 60_000
 const MAX_STEPS = 25
 const PANE = 'gemini-runs'
 // ponytail: keep in step with plugin.json by hand; no manifest read from a module.
-const VERSION = '0.1.7'
+const VERSION = '0.1.8'
 // Windows caps a command line at 32767 characters, and agy takes the prompt only as an argument.
 const MAX_PROMPT = 30_000
 // ponytail: a guess at what the plan's unpublished rate limit bears; raise it if runs don't get throttled.
@@ -32,8 +32,19 @@ const MAX_RECENT = 5
 const READ_ONLY_SETTINGS = JSON.stringify({
   permissions: { deny: ['write_file(*)', 'command(*)', 'mcp(*)', 'execute_url(*)'] },
 })
+/// Session-only agy rules for project-write runs, paired with `--mode accept-edits`: that mode auto-approves file
+/// edits inside the workspace (agy's cwd) only, and headless agy refuses anything that would need approval, so a
+/// write outside the project aborts the run. agy's path-scoped allow rules don't match on Windows (tested on agy
+/// 1.5.9: even an exact file name is refused), and `write_file(*)` reaches every drive, so the mode does the scoping.
+const PROJECT_WRITE_SETTINGS = JSON.stringify({
+  permissions: { deny: ['write_file(.git/)', 'command(*)', 'mcp(*)', 'execute_url(*)'] },
+})
 /// Whether agy runs read-only (the `readOnly` option, on unless turned off); settled at registration.
 let readOnly = true
+/// 'read': deny every write. 'project': writes inside the session folder only. 'open': agy's own settings decide.
+let mode: 'read' | 'project' | 'open' = 'read'
+/// The session folder Gemini may write in, when mode is 'project'.
+let project = ''
 
 /// Model slugs `agy models` listed at session start; empty when agy is missing.
 let models: string[] = []
@@ -74,6 +85,10 @@ const FAMILY: Record<Tier, string> = { S: 'hydrogen', M: 'argon', L: 'argon' }
 export const register: Register = (on, options) => {
   readOnly = options.readOnly !== false
   on('session.start', async ($, e, next) => {
+    const cwd = String((e as any).cwd ?? '')
+    const home = (await $.env.get('USERPROFILE')) ?? (await $.env.get('HOME')) ?? ''
+    mode = !readOnly ? 'open' : options.projectWrites === true && safeProject(cwd, home) ? 'project' : 'read'
+    project = mode === 'project' ? cwd : ''
     // A reload mid-run would otherwise leave the band stuck on "running"; runs found here died with the last session.
     const lost = await read($, running)
     await note($, `session start v${VERSION}${lost.length ? `; ${lost.length} run(s) died with the last session: ${lost.map(r => r.label).join(', ')}` : ''}`)
@@ -93,12 +108,18 @@ export const register: Register = (on, options) => {
         'Gemini models are cheaper on Claude usage and suit routine coding, search and review. ' +
         'Each run starts cold in the session working directory with no memory of this conversation, ' +
         'so give it a complete brief. ' +
-        (readOnly
+        (mode === 'read'
           ? 'It runs read-only: it can only read files whose paths it is given. agy has no file search or directory ' +
             'listing of its own (it searches through shell commands and MCP tools, which read-only blocks), so find the ' +
             'files yourself first (Grep, Glob) and name each one by absolute path in the brief. Give it reading, ' +
             'reviewing, summarising and comparing work, and make any edits yourself. '
-          : 'Its edits land in the working tree: review the diff before relying on it. ') +
+          : mode === 'project'
+            ? `It can create and edit files inside the project folder ${project} only (never .git), and cannot run ` +
+              'commands, search, list directories or use MCP tools, so find the files yourself first (Grep, Glob) and ' +
+              'name each one by absolute path in the brief, with the exact path of every file it should write. A write ' +
+              'outside the project aborts the run with no reply. After it returns, read every file it wrote or changed ' +
+              '(or look at it, for an image), fix its mistakes yourself, and tell the user what you corrected. '
+            : 'Its edits land in the working tree: review the diff before relying on it. ') +
         `Takes 1 to ${MAX_PARALLEL} tasks: several tasks run in parallel, one agy process each, and their replies ` +
         'come back together. Separate calls to this tool run one after another, so put work that should happen ' +
         'at once in one call, and give parallel tasks files that do not overlap. ' +
@@ -203,18 +224,25 @@ export const register: Register = (on, options) => {
           'Start a separate session instead with mcp__ccd_session__start_session (initiation "user_asked", ' +
           'context "fresh", model "haiku", use_worktree false) whose prompt tells it to call mcp__GeminiClaude__delegate ' +
           'with the tasks you would have sent (full briefs inside), ' +
-          (readOnly ? 'relay what the agents found' : 'review any diff the agents leave') +
+          (mode === 'read' ? 'relay what the agents found' : 'review any diff the agents leave') +
           ', and report back ' +
           'concisely. Carry on with other work here; its report arrives as a note. ' +
           'Only when start_session is unavailable (a plain terminal), call delegate directly.'
     const text =
       'Gemini subagents: the user has Gemini models available through the Antigravity CLI. ' +
-      (readOnly
+      (mode === 'read'
         ? 'Gemini runs read-only: it cannot edit, run commands, list directories or search. For reading many files, ' +
           'first-pass review, summaries and comparisons, find the files yourself (Grep, Glob), then consider the ' +
           'mcp__GeminiClaude__delegate tool instead of a Claude subagent: write a complete brief that names every ' +
           'file by absolute path, since it starts with no context, and make any edits yourself. '
-        : 'For routine, self-contained work (searching, reading many files, simple edits, first-pass review), ' +
+        : mode === 'project'
+          ? `Gemini can write files inside the project folder ${project} (never .git), but cannot run commands, ` +
+            'list directories or search. To save your own work on routine, self-contained jobs (drafting files, ' +
+            'simple edits, generating SVG or code, first-pass review), find the files yourself (Grep, Glob), then ' +
+            'consider the mcp__GeminiClaude__delegate tool: write a complete brief naming every file by absolute ' +
+            'path, including where to write. Gemini is not reliable: always read what it wrote, fix every mistake ' +
+            'yourself (wrong or invented content, broken layout, files it skipped), and tell the user what you fixed. '
+          : 'For routine, self-contained work (searching, reading many files, simple edits, first-pass review), ' +
           'consider the mcp__GeminiClaude__delegate tool instead of a Claude subagent: write a complete brief, ' +
           'since it starts with no context, and review any diff it leaves. ') +
       'Prefer Claude for design-heavy or ' +
@@ -476,6 +504,17 @@ function slugFor(v: Verdict | undefined, slugs: string[]): string {
 /// The model slugs agy offers this account, read off `agy models`. Also settles `agy`:
 /// an app launched before agy's installer edited PATH can't find it by name, so fall
 /// back to the installer's own location.
+/// Whether `cwd` is narrow enough to let Gemini write anywhere in it: not a drive or filesystem root, not the home
+/// folder, and not a folder that holds the home folder. Unknown cwd or home counts as unsafe.
+function safeProject(cwd: string, home: string): boolean {
+  const norm = (p: string) => p.trim().replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase()
+  const c = norm(cwd)
+  const h = norm(home)
+  if (!c || !h) return false
+  if (/^([a-z]:)?$/.test(c)) return false
+  return c !== h && !h.startsWith(c + '/')
+}
+
 async function listModels($: EngineInterface): Promise<string[]> {
   const local = await $.env.get('LOCALAPPDATA')
   const candidates = ['agy', ...(local ? [`${local}\\agy\\bin\\agy.exe`] : [])]
@@ -677,7 +716,14 @@ async function callAgy(
   const timer = $.clock.after(MAX_RUN, () => fire())
   try {
     const proc = $.process.spawn({
-      argv: [agy, '-p', prompt, '--model', model, '--output-format', 'stream-json', ...(readOnly ? ['--settings', READ_ONLY_SETTINGS] : [])],
+      argv: [
+        agy, '-p', prompt, '--model', model, '--output-format', 'stream-json',
+        ...(mode === 'read'
+          ? ['--settings', READ_ONLY_SETTINGS]
+          : mode === 'project'
+            ? ['--mode', 'accept-edits', '--settings', PROJECT_WRITE_SETTINGS]
+            : []),
+      ],
     })
     await patch({ activity: 'thinking…' })
     for (;;) {
