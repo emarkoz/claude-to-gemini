@@ -21,7 +21,7 @@ const MAX_RUN = 30 * 60_000
 const MAX_STEPS = 25
 const PANE = 'gemini-runs'
 // ponytail: keep in step with plugin.json by hand; no manifest read from a module.
-const VERSION = '0.1.3'
+const VERSION = '0.1.4'
 // Windows caps a command line at 32767 characters, and agy takes the prompt only as an argument.
 const MAX_PROMPT = 30_000
 // ponytail: a guess at what the plan's unpublished rate limit bears; raise it if runs don't get throttled.
@@ -94,7 +94,10 @@ export const register: Register = (on, options) => {
         'Each run starts cold in the session working directory with no memory of this conversation, ' +
         'so give it a complete brief. ' +
         (readOnly
-          ? 'It runs read-only: it can read and search files but cannot edit files, run commands or use MCP tools, so give it reading, searching and review work and make any edits yourself. '
+          ? 'It runs read-only: it can only read files whose paths it is given. agy has no file search or directory ' +
+            'listing of its own (it searches through shell commands and MCP tools, which read-only blocks), so find the ' +
+            'files yourself first (Grep, Glob) and name each one by absolute path in the brief. Give it reading, ' +
+            'reviewing, summarising and comparing work, and make any edits yourself. '
           : 'Its edits land in the working tree: review the diff before relying on it. ') +
         `Takes 1 to ${MAX_PARALLEL} tasks: several tasks run in parallel, one agy process each, and their replies ` +
         'come back together. Separate calls to this tool run one after another, so put work that should happen ' +
@@ -202,10 +205,14 @@ export const register: Register = (on, options) => {
           'Only when start_session is unavailable (a plain terminal), call delegate directly.'
     const text =
       'Gemini subagents: the user has Gemini models available through the Antigravity CLI. ' +
-      'For routine, self-contained work (searching, reading many files, simple edits, first-pass review), ' +
-      'consider the mcp__GeminiClaude__delegate tool instead of a Claude subagent: write a complete brief, ' +
-      'since it starts with no context, ' +
-      (readOnly ? 'and make any edits yourself: Gemini runs read-only (no edits, commands or MCP tools). ' : 'and review any diff it leaves. ') +
+      (readOnly
+        ? 'Gemini runs read-only: it cannot edit, run commands, list directories or search. For reading many files, ' +
+          'first-pass review, summaries and comparisons, find the files yourself (Grep, Glob), then consider the ' +
+          'mcp__GeminiClaude__delegate tool instead of a Claude subagent: write a complete brief that names every ' +
+          'file by absolute path, since it starts with no context, and make any edits yourself. '
+        : 'For routine, self-contained work (searching, reading many files, simple edits, first-pass review), ' +
+          'consider the mcp__GeminiClaude__delegate tool instead of a Claude subagent: write a complete brief, ' +
+          'since it starts with no context, and review any diff it leaves. ') +
       'Prefer Claude for design-heavy or ' +
       'conversation-dependent work. If the user names a Gemini model (hydrogen, argon, flash), use it; otherwise leave model out and the arne judge picks model and effort. ' +
       `To have several Gemini agents work at once, list them as \`tasks\` in one call (up to ${MAX_PARALLEL}): ` +

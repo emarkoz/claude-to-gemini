@@ -447,3 +447,18 @@ test('27 a failed usage write does not leave the run on "running"', async ($, on
   await ui.unmount()
 })
 
+
+test('29 readOnly (default on): Claude is told to find files itself and pass absolute paths', async ($, on) => {
+  on('prompt.compose', (_: any, e: any) => ({ sections: e.sections }))
+  const t = await boot($, on)
+  const prompt = await compose($)
+  expect(prompt).toContain('absolute path')
+  expect(prompt).not.toContain('review any diff it leaves')
+  expect(String(t.tools[0]?.description)).toContain('absolute path')
+})
+test('30 readOnly off: the edit wording is back', { options: { readOnly: false } }, async ($, on) => {
+  on('prompt.compose', (_: any, e: any) => ({ sections: e.sections }))
+  const t = await boot($, on)
+  expect(await compose($)).toContain('review any diff it leaves')
+  expect(String(t.tools[0]?.description)).toContain('Its edits land in the working tree')
+})
