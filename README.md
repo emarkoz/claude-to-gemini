@@ -94,7 +94,7 @@ Each Gemini run starts cold: it sees the working directory but nothing of your c
 ## Limits
 
 - **Claude waits for the batch.** Runs are not in the background: a call returns when its last task finishes.
-- **10 minutes per task.** A run is cut off after that.
+- **30 minutes per task.** A run is cut off after that, even one that has stopped writing output.
 - **5 tasks per call.** This is a guess at what the plan's rate limit bears, since Google does not publish it. It is one constant, `MAX_PARALLEL`, in [register.tsx](GeminiClaude/hooks/register.tsx).
 - **Parallel only inside one call.** Claude Code runs a plugin tool's calls one at a time, so two separate `delegate` calls run back to back.
 - **One working tree.** Parallel tasks edit the same folder, so give them files that do not overlap.
@@ -107,7 +107,7 @@ Each Gemini run starts cold: it sees the working directory but nothing of your c
 The plugin is one hooks module, [GeminiClaude/hooks/register.tsx](GeminiClaude/hooks/register.tsx).
 
 1. At session start it runs `agy models` and registers the `delegate` tool with those slugs.
-2. For each task it runs `agy -p "<brief>" --model <slug> --output-format json` and reads the JSON envelope: the reply, any error, and token usage.
+2. For each task it runs `agy -p "<brief>" --model <slug> --output-format stream-json` and follows its events: the tool it is on, token counts, and the final result event with the reply, any error, and token usage.
 3. A failed run comes back to Claude as a plain explanation, not as a silent empty reply.
 
 [PLAN.md](PLAN.md) has the design notes and the reasons behind each choice.
@@ -123,6 +123,18 @@ claude plugin test GeminiClaude
 ```
 
 The tests in [register.test.tsx](GeminiClaude/hooks/register.test.tsx) use real `agy` output as fixtures. To run the plugin from a checkout, start Claude Code with `claude --plugin-dir GeminiClaude`.
+
+## Improvements in this fork
+
+Robustness fixes by **Edgar Marcos** ([@emarkoz](https://github.com/emarkoz)), made with Claude Code:
+
+- **No lost writes from parallel runs.** Updates to the recent-runs list, the usage counter and the debug log now go through queues, so agents finishing at the same time no longer overwrite each other's entries.
+- **The band never sticks on "running".** Each cleanup step after a run is guarded on its own, so a failed store write can no longer leave a finished run shown as running.
+- **One failing task keeps its siblings' replies.** Parallel tasks are gathered with `Promise.allSettled`; a task that fails reports its error in its own section instead of failing the whole call.
+- **Silent hangs are cut.** The 30-minute cap runs on its own timer (`$.clock.after`), so an `agy` run that stops writing output is stopped too.
+- **Regression tests** for the hang, the parallel usage count and the failed cleanup write (tests 25 to 27), and the README and PLAN now match the code (30-minute cap, `stream-json`).
+
+Original plugin by [Tu2525](https://github.com/Tu2525/GeminiClaude).
 
 ## Licence
 

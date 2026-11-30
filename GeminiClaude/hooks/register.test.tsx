@@ -58,6 +58,7 @@ async function boot(
   on: any,
   agyRun: (argv: string[]) => Run | Promise<Run> = () => OK,
   models: Run | 'missing' = { exitCode: 0, stdout: MODELS, stderr: '' },
+  failingStoreKey?: string,
 ) {
   const argvs: string[][] = []
   const tools: any[] = []
@@ -65,7 +66,11 @@ async function boot(
   on('env.get', () => ({ value: LOCAL }))
   const store = new Map<string, unknown>()
   on('store.get', (_: any, e: any) => ({ value: store.get(e.key) }))
-  on('store.set', (_: any, e: any) => (store.set(e.key, e.value), { value: undefined }))
+  on('store.set', (_: any, e: any) => {
+    if (e.key === failingStoreKey) throw new Error('store down')
+    store.set(e.key, e.value)
+    return { value: undefined }
+  })
   on('command.register', () => ({ value: undefined }))
   on('tool.register', (_: any, e: any) => {
     tools.push(e)
@@ -403,3 +408,35 @@ test('22 stream-json: tool steps are counted and the result event is the reply',
   expect(await ui.find({ type: 'Text', text: /1 tools/ })).toBeTruthy()
   await ui.unmount()
 })
+
+test('25 a run that hangs without output is still cut by the time cap', async ($, on) => {
+  // The cap's timer fires at once; agy never writes and never exits.
+  on('clock.after', () => ({ value: undefined }))
+  const t = await boot($, on, () => new Promise<Run>(() => {}))
+  const r = text(await t.delegate(MODEL, 'hang'))
+  expect(r).toContain('agy was stopped after 30 minutes')
+  const ui = await $.ui.mount(BAND('terminal'))
+  expect(await ui.find({ type: 'Text', text: /running/ })).toBeFalsy()
+  await ui.unmount()
+})
+
+test('26 parallel runs finishing together are all counted in usage', { timeoutMs: 20000 }, async ($, on) => {
+  const t = await boot($, on)
+  await t.batch([
+    { model: MODEL, description: 'a', prompt: 'one' },
+    { model: MODEL, description: 'b', prompt: 'two' },
+    { model: MODEL, description: 'c', prompt: 'three' },
+  ])
+  const ui = await $.ui.mount(BAND('terminal'))
+  expect(await ui.find({ type: 'Text', text: /5h 3 ·/ })).toBeTruthy()
+  await ui.unmount()
+})
+
+test('27 a failed usage write does not leave the run on "running"', async ($, on) => {
+  const t = await boot($, on, () => OK, undefined, 'usage')
+  expect(text(await t.delegate(MODEL, 'x'))).toContain('pong')
+  const ui = await $.ui.mount(BAND('terminal'))
+  expect(await ui.find({ type: 'Text', text: /running/ })).toBeFalsy()
+  await ui.unmount()
+})
+

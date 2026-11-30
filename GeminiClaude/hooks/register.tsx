@@ -34,13 +34,19 @@ let models: string[] = []
 let agy = 'agy'
 /// Numbers each run, so a finished one can be taken off the `running` list.
 let seq = 0
-/// Writes to `running` go through one queue: with streaming, agents patch the shared list at once, and an update is read-then-write.
-let queue: Promise<unknown> = Promise.resolve()
-const inOrder = <T,>(fn: () => Promise<T>): Promise<T> => {
-  const next = queue.then(fn, fn)
-  queue = next.catch(() => {})
-  return next
+/// A queue that runs read-then-write updates one at a time, so parallel agents don't overwrite each other's writes.
+const serial = () => {
+  let queue: Promise<unknown> = Promise.resolve()
+  return <T,>(fn: () => Promise<T>): Promise<T> => {
+    const next = queue.then(fn, fn)
+    queue = next.catch(() => {})
+    return next
+  }
 }
+/// Writes to the shared run state (`running`, `recent`, the usage log) go through this queue.
+const inOrder = serial()
+/// Writes to the debug log go through their own queue, so a note never waits behind (or inside) a state write.
+const logInOrder = serial()
 
 type Task = { model?: string; description: string; prompt: string }
 type Tier = 'S' | 'M' | 'L'
@@ -202,7 +208,8 @@ export const register: Register = (on, options) => {
     const unknown = tasks.find(t => t.model !== undefined && t.model !== AUTO && !models.includes(t.model))
     if (unknown) return { result: `Unknown model "${unknown.model}". Available: ${AUTO}, ${models.join(', ')}` }
     // The engine runs this tool's calls one at a time, so the fan-out happens here, inside one call.
-    const replies = await Promise.all(
+    // allSettled: one task that throws must not drop its siblings' replies while their agy processes run on.
+    const settled = await Promise.allSettled(
       tasks.map(async t => {
         if (t.model !== undefined && t.model !== AUTO) return { model: t.model, text: await runAgy($, t.model, t.prompt, t.description) }
         const v = await judge($, t.prompt)
@@ -210,6 +217,11 @@ export const register: Register = (on, options) => {
         const text = await runAgy($, model, t.prompt, t.description)
         return { model, text: `[arne: ${model}, ${v ? `${v.tier} · ${v.effort} · ${v.reason}` : 'judge gave no verdict, default'}]\n\n${text}` }
       }),
+    )
+    const replies = settled.map((s, i) =>
+      s.status === 'fulfilled'
+        ? s.value
+        : { model: tasks[i]!.model ?? AUTO, text: `This task failed inside the plugin: ${s.reason instanceof Error ? s.reason.message : String(s.reason)}` },
     )
     if (replies.length === 1) return { result: replies[0]!.text }
     const sections = replies.map((r, i) => `## ${i + 1}. ${tasks[i]!.description} (${r.model})\n\n${r.text}`)
@@ -453,13 +465,26 @@ async function runAgy($: EngineInterface, model: string, prompt: string, label: 
     throw err
   } finally {
     const seconds = Math.round((Date.now() - started) / 100) / 10
+    // Each step is guarded on its own: a failed store write must not keep the run on `running` forever,
+    // nor replace the run's own result or error.
+    const guard = async (what: string, fn: () => Promise<unknown>) => {
+      try {
+        await fn()
+      } catch (err) {
+        await note($, `run #${id} cleanup (${what}) failed: ${String(err)}`)
+      }
+    }
     // `recent` first, so the band never draws the previous result between the two writes.
-    await update($, recent, rs =>
-      [{ model, label, seconds, tokens: out.tokens, thinking: out.thinking, tools: out.tools, steps: out.steps, ok: out.ok }, ...rs].slice(0, MAX_RECENT),
+    await guard('recent', () =>
+      inOrder(() =>
+        update($, recent, rs =>
+          [{ model, label, seconds, tokens: out.tokens, thinking: out.thinking, tools: out.tools, steps: out.steps, ok: out.ok }, ...rs].slice(0, MAX_RECENT),
+        ),
+      ),
     )
-    await logUsage($, out.tokens ?? 0, out.tools ?? 0)
+    await guard('usage', () => inOrder(() => logUsage($, out.tokens ?? 0, out.tools ?? 0)))
     await note($, `run #${id} ${out.ok ? 'ok' : `FAILED: ${out.text.slice(0, 300)}`} (${seconds}s, ${out.tokens ?? 0} tokens)`)
-    await inOrder(() => update($, running, runs => runs.filter(r => r.id !== id)))
+    await guard('running', () => inOrder(() => update($, running, runs => runs.filter(r => r.id !== id))))
   }
 }
 
@@ -480,7 +505,8 @@ async function readLog($: EngineInterface): Promise<Entry[]> {
 async function note($: EngineInterface, text: string) {
   try {
     $.ui.log(text, { to: 'debug' })
-    await $.store.set('log', [...(await readLog($)), { t: Date.now(), text: text.slice(0, 1500) }].slice(-200))
+    // Read-then-write: through the log queue, or parallel runs drop each other's lines.
+    await logInOrder(async () => $.store.set('log', [...(await readLog($)), { t: Date.now(), text: text.slice(0, 1500) }].slice(-200)))
   } catch {
     // logging must never break a run
   }
@@ -563,13 +589,23 @@ async function callAgy(
     }
   }
   let code: number | null = null
+  // The cap runs on its own timer, so a run that hangs without writing anything is still cut.
+  const TIMED_OUT = Symbol('timed out')
+  let fire: () => void = () => {}
+  const timedOut = new Promise<typeof TIMED_OUT>(resolve => {
+    fire = () => resolve(TIMED_OUT)
+  })
+  const timer = $.clock.after(MAX_RUN, () => fire())
   try {
     const proc = $.process.spawn({ argv: [agy, '-p', prompt, '--model', model, '--output-format', 'stream-json'] })
-    // ponytail: the cap is checked when output arrives, so a silent hang is not cut; kill it from the band if that bites.
-    const deadline = Date.now() + MAX_RUN
     await patch({ activity: 'thinking…' })
     for (;;) {
-      const n = await proc.next()
+      const n = await Promise.race([proc.next(), timedOut])
+      if (n === TIMED_OUT) {
+        // Ends the stream, which kills the child. Not awaited: a pull still pending on a silent child could hold it.
+        proc.return(undefined as never).catch(() => {})
+        return { text: `agy was stopped after ${MAX_RUN / 60_000} minutes.`, ok: false, tokens, thinking, tools, steps }
+      }
       if (n.done) {
         code = n.value.code
         break
@@ -582,14 +618,12 @@ async function callAgy(
       const lines = buf.split('\n')
       buf = lines.pop() ?? ''
       for (const line of lines) await handle(line)
-      if (Date.now() > deadline) {
-        await proc.return(undefined as never) // ends the loop, which kills the child
-        return { text: `agy was stopped after ${MAX_RUN / 60_000} minutes.`, ok: false, tokens, thinking, tools, steps }
-      }
     }
     if (buf.trim()) await handle(buf)
   } catch (err2) {
     return { text: `agy did not finish: ${String(err2)}`, ok: false, tokens, thinking, tools, steps }
+  } finally {
+    timer.cancel()
   }
   const total = final?.usage?.total_tokens ?? tokens
   const think = final?.usage?.thinking_tokens ?? thinking

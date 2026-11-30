@@ -61,7 +61,7 @@ What it does:
 
 ## Known limits
 
-- **30-minute cap:** a run streams through `$.process.spawn` (`--output-format stream-json`) and is stopped after 30 minutes, checked when output arrives; a silent hang is not cut.
+- **30-minute cap:** a run streams through `$.process.spawn` (`--output-format stream-json`) and is stopped after 30 minutes by its own timer (`$.clock.after`), so a silent hang is cut too.
 - **No thinking text:** agy's stream gives a `thinking_tokens` count per step, not the reasoning itself.
 - **Parallel only inside one call:** the engine runs this tool's calls one at a time (measured 2026-11-14: two calls in one message ran back to back), so several Geminis work at once only as `tasks` of one call, and Claude waits for all of them. The cap of 5 is a guess at the plan's rate limit.
 - **Shared working tree:** parallel runs edit the same folder, so give them files that don't overlap.
