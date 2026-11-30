@@ -32,18 +32,18 @@ Probado en Windows 11 con agy 1.5.9. Debería funcionar en otras plataformas sie
 En el prompt de una sesión de Claude Code en la terminal:
 
 ```
-/plugin install GeminiClaude --marketplace Tu2525/GeminiClaude
+/plugin install GeminiClaude --marketplace emarkoz/GeminiClaude
 ```
 
 Responde `y` para añadir el marketplace y elige un ámbito. O desde una shell:
 
 ```bash
-claude plugin install GeminiClaude --marketplace Tu2525/GeminiClaude
+claude plugin install GeminiClaude --marketplace emarkoz/GeminiClaude
 ```
 
-Para instalar este fork, usa `emarkoz/GeminiClaude` en lugar de `Tu2525/GeminiClaude`.
+Para instalar el plugin original, usa `Tu2525/GeminiClaude`.
 
-En la app de escritorio, donde `/plugin` no funciona: haz clic en + junto al cuadro del prompt, luego en Plugins, Add marketplace con `Tu2525/GeminiClaude` y después Add plugin.
+En la app de escritorio, donde `/plugin` no funciona: haz clic en + junto al cuadro del prompt, luego en Plugins, Add marketplace con `emarkoz/GeminiClaude` y después Add plugin.
 
 ## Configurar agy
 
@@ -94,7 +94,7 @@ Cada ejecución de Gemini empieza de cero: ve el directorio de trabajo pero nada
 | Opción | Por defecto | Qué hace |
 | --- | --- | --- |
 | `readOnly` | activada | Los agentes Gemini pueden leer archivos, pero no editarlos, ejecutar comandos ni usar herramientas MCP. Cada ejecución recibe reglas de denegación de agy solo para esa sesión (`write_file(*)`, `command(*)`, `mcp(*)`, `execute_url(*)`), que se imponen a cualquier regla `allow` y a los espacios de trabajo de confianza de la configuración de agy; tu archivo de configuración de agy no se modifica. agy no tiene búsqueda de archivos ni listado de directorios propios (busca mediante comandos de shell y herramientas MCP), así que en modo solo lectura solo puede leer los archivos que se le indican por ruta: Claude encuentra los archivos con sus propias herramientas de búsqueda y nombra cada uno por su ruta absoluta en las instrucciones. Desactivada: decide la configuración de agy. |
-| `projectWrites` | desactivada | Con `readOnly` activado, Gemini puede crear y editar archivos dentro de la carpeta de la sesión, nunca en `.git`, y sigue sin poder ejecutar comandos, usar herramientas MCP ni abrir URLs. Las ejecuciones reciben `--mode accept-edits`, que aprueba solo las ediciones dentro del espacio de trabajo de agy (la carpeta de la sesión); agy en modo no interactivo rechaza todo lo demás, así que una escritura fuera de la carpeta aborta la ejecución. Se le indica a Claude que lea lo que escribió Gemini y corrija sus errores. Se ignora (sigue en solo lectura) cuando la carpeta de la sesión es tu carpeta de usuario, la raíz de una unidad o una carpeta que contiene tu carpeta de usuario. |
+| `projectWrites` | desactivada | Con `readOnly` activado, Gemini puede crear y editar archivos dentro de la carpeta de la sesión, nunca en `.git`, `.claude`, `CLAUDE.md`, `.mcp.json`, `.vscode`, `.github` ni otra configuración de agentes, editores o CI en la raíz del proyecto, y sigue sin poder ejecutar comandos, usar herramientas MCP ni abrir URLs. Las ejecuciones reciben `--mode accept-edits`, que aprueba solo las ediciones dentro del espacio de trabajo de agy (la carpeta de la sesión); agy en modo no interactivo rechaza todo lo demás, así que una escritura fuera de la carpeta aborta la ejecución. Se le indica a Claude que lea lo que escribió Gemini y corrija sus errores. Se ignora (sigue en solo lectura) cuando la carpeta de la sesión es tu carpeta de usuario, la raíz de una unidad o una carpeta que contiene tu carpeta de usuario. |
 | `askOnSpawn` | desactivada | Antes de que arranque un subagente de Claude, pregunta si ejecutarlo en un modelo Gemini. Ofrece hasta tres modelos, primero Hydrogen y Argon. |
 | `managerSession` | activada | Las llamadas a `delegate` bloquean el chat, así que Claude abre una sesión aparte con Haiku que ejecuta los agentes Gemini e informa del resultado. Desactivada: `delegate` se ejecuta en el chat principal. Necesita las herramientas de sesión de la app de escritorio; en una terminal simple recurre a una llamada directa. |
 | `autoHaiku` | desactivada | Antes de que arranque un subagente de Claude, evalúa sus instrucciones y ejecuta en Haiku, sin preguntar, las triviales (una consulta, una búsqueda, una edición pequeña). Si Claude nombra un modelo, se respeta. |
@@ -147,6 +147,7 @@ Correcciones de robustez de **Edgar Marcos** ([@emarkoz](https://github.com/emar
 - **El campo de modelo describe lo que lista.** `agy models` también ofrece modelos de Claude y GPT-OSS, así que la herramienta `delegate` ya no llama modelo Gemini a todos.
 - **Límite de procesos agy para toda la sesión.** Como máximo `MAX_PARALLEL` (5) ejecuciones de `agy` a la vez entre llamadas `delegate` distintas y subagentes enviados a Gemini, no solo dentro de una llamada; el resto espera en orden, se muestra en cola, y una ejecución fallida devuelve su plaza.
 - **Escrituras limitadas al proyecto.** La nueva opción `projectWrites` deja que Gemini escriba solo dentro de la carpeta de la sesión, con `.git`, comandos, MCP y URLs aún denegados, y pide a Claude que revise y corrija lo que escriba. Probado en real con agy 1.5.9: las reglas `allow` con ruta, como `write_file(src/)`, nunca coinciden en Windows (ni siquiera con el nombre exacto del archivo), y `write_file(*)` dejó a Gemini escribir en otra unidad, así que el límite lo pone `--mode accept-edits`. La carpeta de usuario y las raíces de unidad vuelven a solo lectura (pruebas 3c a 3f).
+- **Los archivos de configuración quedan fuera del alcance de las escrituras.** Además de `.git`, Gemini no puede escribir la configuración y memoria de Claude (`.claude/`, `CLAUDE.md`, `.mcp.json`), la de otros agentes, ni tareas de editor o CI (`.vscode/`, `.idea/`, `.github/`, `.husky/`), así que una ejecución no puede dejar algo que se ejecute o se cargue solo. Probado en real: las reglas de denegación aguantan rutas absolutas, con otras mayúsculas y con `sub/../`. Una regla de archivo solo coincide en la raíz del proyecto, así que un `CLAUDE.md` en una subcarpeta queda a la revisión de Claude.
 - **Pruebas para lo que no tenía ninguna:** el selector `askOnSpawn`, `/gemini` y `/gemini log`, el panel de agentes, los botones Details y Hide de la barra, y el uso de la carpeta de instalación de agy cuando no está en el `PATH` (pruebas 31 a 39).
 - **Pruebas de regresión** para el bloqueo, el recuento de uso en paralelo y la escritura de limpieza fallida (pruebas 25 a 27); además, el README y el PLAN coinciden ahora con el código (límite de 30 minutos, `stream-json`).
 

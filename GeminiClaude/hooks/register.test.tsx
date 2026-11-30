@@ -146,7 +146,11 @@ test('3b readOnly off: no session deny rules', { options: { readOnly: false } },
 })
 
 // ---- 0.1.8: projectWrites. The env stub answers every key with LOCAL, so the home folder is C:\L. ----
-const PROJECT_WRITE = '{"permissions":{"deny":["write_file(.git/)","command(*)","mcp(*)","execute_url(*)"]}}'
+// Written out in full, so dropping a protected path from the plugin fails this test.
+const PROTECTED = ['.git/', '.claude/', '.mcp.json', 'CLAUDE.md', 'CLAUDE.local.md', 'AGENTS.md', 'GEMINI.md', '.gemini/', '.agents/', '.agy/', '.vscode/', '.idea/', '.github/', '.husky/', '.githooks/', '.envrc']
+const PROJECT_WRITE = JSON.stringify({
+  permissions: { deny: [...PROTECTED.map(p => `write_file(${p})`), 'command(*)', 'mcp(*)', 'execute_url(*)'] },
+})
 const PROJ = 'C:\\L\\proj'
 
 test('3c projectWrites in a project folder: accept-edits mode, .git and commands denied', { options: { projectWrites: true } }, async ($, on) => {
@@ -706,7 +710,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
     const t = await boot($, on, () => ((ran = true), { exitCode: 0, stdout: ONE_TOOL, stderr: '' }))
     let ui = await $.ui.mount(PANE_EL(surface))
     expect(await ui.find({ type: 'Text', text: /No Gemini runs yet/ })).toBeTruthy()
-    expect(await ui.find({ type: 'Text', text: /GeminiClaude v0\.1\.8/ })).toBeTruthy()
+    expect(await ui.find({ type: 'Text', text: /GeminiClaude v0.1.9/ })).toBeTruthy()
     await ui.unmount()
 
     await t.delegate(MODEL, 'x', 'pane run')

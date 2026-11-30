@@ -21,7 +21,7 @@ const MAX_RUN = 30 * 60_000
 const MAX_STEPS = 25
 const PANE = 'gemini-runs'
 // ponytail: keep in step with plugin.json by hand; no manifest read from a module.
-const VERSION = '0.1.8'
+const VERSION = '0.1.9'
 // Windows caps a command line at 32767 characters, and agy takes the prompt only as an argument.
 const MAX_PROMPT = 30_000
 // ponytail: a guess at what the plan's unpublished rate limit bears; raise it if runs don't get throttled.
@@ -36,8 +36,15 @@ const READ_ONLY_SETTINGS = JSON.stringify({
 /// edits inside the workspace (agy's cwd) only, and headless agy refuses anything that would need approval, so a
 /// write outside the project aborts the run. agy's path-scoped allow rules don't match on Windows (tested on agy
 /// 1.5.9: even an exact file name is refused), and `write_file(*)` reaches every drive, so the mode does the scoping.
+/// Deny rules do hold: tested against relative, absolute, case-variant and `sub/../` paths. Config that runs or loads
+/// on its own (git hooks, Claude settings and memory, editor tasks, CI, other agents' config) is off limits. A file
+/// rule only matches at the project root, so a nested CLAUDE.md is caught by Claude's review, not here.
+const PROTECTED = [
+  '.git/', '.claude/', '.mcp.json', 'CLAUDE.md', 'CLAUDE.local.md', 'AGENTS.md', 'GEMINI.md',
+  '.gemini/', '.agents/', '.agy/', '.vscode/', '.idea/', '.github/', '.husky/', '.githooks/', '.envrc',
+]
 const PROJECT_WRITE_SETTINGS = JSON.stringify({
-  permissions: { deny: ['write_file(.git/)', 'command(*)', 'mcp(*)', 'execute_url(*)'] },
+  permissions: { deny: [...PROTECTED.map(p => `write_file(${p})`), 'command(*)', 'mcp(*)', 'execute_url(*)'] },
 })
 /// Whether agy runs read-only (the `readOnly` option, on unless turned off); settled at registration.
 let readOnly = true
@@ -114,7 +121,8 @@ export const register: Register = (on, options) => {
             'files yourself first (Grep, Glob) and name each one by absolute path in the brief. Give it reading, ' +
             'reviewing, summarising and comparing work, and make any edits yourself. '
           : mode === 'project'
-            ? `It can create and edit files inside the project folder ${project} only (never .git), and cannot run ` +
+            ? `It can create and edit files inside the project folder ${project} ` +
+              'only (never .git, .claude, CLAUDE.md, .mcp.json, .vscode, .github or other agent and editor config), and cannot run ' +
               'commands, search, list directories or use MCP tools, so find the files yourself first (Grep, Glob) and ' +
               'name each one by absolute path in the brief, with the exact path of every file it should write. A write ' +
               'outside the project aborts the run with no reply. After it returns, read every file it wrote or changed ' +
@@ -236,7 +244,8 @@ export const register: Register = (on, options) => {
           'mcp__GeminiClaude__delegate tool instead of a Claude subagent: write a complete brief that names every ' +
           'file by absolute path, since it starts with no context, and make any edits yourself. '
         : mode === 'project'
-          ? `Gemini can write files inside the project folder ${project} (never .git), but cannot run commands, ` +
+          ? `Gemini can write files inside the project folder ${project} ` +
+            '(never .git, .claude, CLAUDE.md, .mcp.json, .vscode, .github or other agent and editor config), but cannot run commands, ' +
             'list directories or search. To save your own work on routine, self-contained jobs (drafting files, ' +
             'simple edits, generating SVG or code, first-pass review), find the files yourself (Grep, Glob), then ' +
             'consider the mcp__GeminiClaude__delegate tool: write a complete brief naming every file by absolute ' +
