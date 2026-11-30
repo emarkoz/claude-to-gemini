@@ -134,6 +134,8 @@ Robustness fixes by **Edgar Marcos** ([@emarkoz](https://github.com/emarkoz)), m
 - **One failing task keeps its siblings' replies.** Parallel tasks are gathered with `Promise.allSettled`; a task that fails reports its error in its own section instead of failing the whole call.
 - **Silent hangs are cut.** The 30-minute cap runs on its own timer (`$.clock.after`), so an `agy` run that stops writing output is stopped too.
 - **Read-only by default.** A new `readOnly` option (on) passes session-only deny rules to every agy run, so Gemini can read and search but cannot edit files, run commands or use MCP tools, even when agy's own settings allow them or trust the folder. Tested live: with the rules, reads work and writes and commands are refused by agy itself. Since agy can't search or list without commands, Claude is told to find the files first and pass absolute paths.
+- **The arne judge reads Haiku's verdict reliably.** It takes the first complete JSON object in the reply, so prose or extra braces around the verdict no longer make it fall back to M · medium.
+- **Manager-session wording matches read-only mode.** With `readOnly` on, the Haiku manager session is told to relay what the agents found instead of reviewing diffs they cannot leave.
 - **Regression tests** for the hang, the parallel usage count and the failed cleanup write (tests 25 to 27), and the README and PLAN now match the code (30-minute cap, `stream-json`).
 
 Original plugin by [Tu2525](https://github.com/Tu2525/GeminiClaude).

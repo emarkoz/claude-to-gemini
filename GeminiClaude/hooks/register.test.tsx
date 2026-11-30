@@ -324,9 +324,13 @@ test('17 auto: the arne judge picks family and effort from the brief', async ($,
   expect(await go()).toBe('gemini-4-argon-medium') // no verdict: M · medium
   verdict = '{"tier":"M","effort":"high","reason":"careful"}'
   expect(await go()).toBe('gemini-4-argon-high')
-  expect(asked.length).toBe(5)
+  verdict = 'Verdict: {"tier":"S","effort":"low","reason":"a {lookup}"} Note: {not json}'
+  expect(await go()).toBe('gemini-4-hydrogen-low') // prose and trailing braces around the object
+  verdict = '{oops} then {"tier":"L","effort":"low","reason":"x"}'
+  expect(await go()).toBe('gemini-4-argon-high') // skips an earlier object that doesn't parse
+  expect(asked.length).toBe(7)
   await go(MODEL) // an explicit slug skips the judge
-  expect(asked.length).toBe(5)
+  expect(asked.length).toBe(7)
 })
 
 test('18 the agents dropdown lists running agents, then finished ones', { timeoutMs: 20000 }, async ($, on) => {
@@ -392,7 +396,17 @@ const compose = async ($: any) => JSON.stringify(await $.prompt.compose({ prompt
 test('23 managerSession (default on): the prompt routes delegate through a Haiku session', async ($, on) => {
   on('prompt.compose', (_: any, e: any) => ({ sections: e.sections }))
   await boot($, on)
-  expect(await compose($)).toContain('start_session')
+  const prompt = await compose($)
+  expect(prompt).toContain('start_session')
+  expect(prompt).toContain('relay what the agents found') // readOnly is on by default: no diffs to review
+  expect(prompt).not.toContain('review any diff the agents leave')
+})
+test('23b managerSession with readOnly off: the manager reviews diffs', { options: { readOnly: false } }, async ($, on) => {
+  on('prompt.compose', (_: any, e: any) => ({ sections: e.sections }))
+  await boot($, on)
+  const prompt = await compose($)
+  expect(prompt).toContain('review any diff the agents leave')
+  expect(prompt).not.toContain('relay what the agents found')
 })
 test('24 managerSession off: no manager wording', { options: { managerSession: false } }, async ($, on) => {
   on('prompt.compose', (_: any, e: any) => ({ sections: e.sections }))

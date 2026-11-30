@@ -21,7 +21,7 @@ const MAX_RUN = 30 * 60_000
 const MAX_STEPS = 25
 const PANE = 'gemini-runs'
 // ponytail: keep in step with plugin.json by hand; no manifest read from a module.
-const VERSION = '0.1.4'
+const VERSION = '0.1.5'
 // Windows caps a command line at 32767 characters, and agy takes the prompt only as an argument.
 const MAX_PROMPT = 30_000
 // ponytail: a guess at what the plan's unpublished rate limit bears; raise it if runs don't get throttled.
@@ -200,7 +200,9 @@ export const register: Register = (on, options) => {
         : ' Standing procedure: a delegate call locks this chat until the Gemini agents finish, so do not call it here. ' +
           'Start a separate session instead with mcp__ccd_session__start_session (initiation "user_asked", ' +
           'context "fresh", model "haiku", use_worktree false) whose prompt tells it to call mcp__GeminiClaude__delegate ' +
-          'with the tasks you would have sent (full briefs inside), review any diff the agents leave, and report back ' +
+          'with the tasks you would have sent (full briefs inside), ' +
+          (readOnly ? 'relay what the agents found' : 'review any diff the agents leave') +
+          ', and report back ' +
           'concisely. Carry on with other work here; its report arrives as a note. ' +
           'Only when start_session is unavailable (a plain terminal), call delegate directly.'
     const text =
@@ -417,12 +419,36 @@ function live(r: Run): string {
   return `${r.tools ? ` · ${r.tools} tools` : ''}${r.thinking ? ` · ${r.thinking.toLocaleString()} thinking` : ''}`
 }
 
+/// The first balanced `{...}` in text that parses as JSON, or undefined. Text around it (prose, or more braces after
+/// the object) is ignored; a greedy first-`{`-to-last-`}` match would swallow trailing braces and fail to parse.
+function firstJsonObject(text: string): any {
+  for (let start = text.indexOf('{'); start !== -1; start = text.indexOf('{', start + 1)) {
+    let depth = 0
+    let inString = false
+    for (let i = start; i < text.length; i++) {
+      const c = text[i]
+      if (inString) {
+        if (c === '\\') i++
+        else if (c === '"') inString = false
+      } else if (c === '"') inString = true
+      else if (c === '{') depth++
+      else if (c === '}' && --depth === 0) {
+        try {
+          return JSON.parse(text.slice(start, i + 1))
+        } catch {
+          break
+        }
+      }
+    }
+  }
+  return undefined
+}
+
 /// arne's Haiku judge on a brief: tier and effort, or undefined when it doesn't answer in time or in shape.
 async function judge($: EngineInterface, brief: string): Promise<Verdict | undefined> {
   try {
     const r = await $.model.complete({ model: 'haiku', prompt: brief.slice(0, 4000), system: JUDGE, effort: 'low', timeoutMs: 3000 })
-    const m = r.isAnswered ? r.text.match(/\{[\s\S]*\}/) : null
-    const v = m ? JSON.parse(m[0]) : undefined
+    const v = r.isAnswered ? firstJsonObject(r.text) : undefined
     if (!['S', 'M', 'L'].includes(v?.tier) || !['low', 'medium', 'high'].includes(v?.effort)) return undefined
     return { tier: v.tier, effort: v.effort, reason: String(v.reason ?? '').slice(0, 80) }
   } catch (err) {
