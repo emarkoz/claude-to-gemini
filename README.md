@@ -1,4 +1,4 @@
-# GeminiClaude
+# (C2G) Claude-to-Gemini
 
 English · [Español](README.es.md)
 
@@ -41,7 +41,6 @@ Answer `y` to add the marketplace, then pick a scope. Or from a shell:
 claude plugin install GeminiClaude --marketplace emarkoz/GeminiClaude
 ```
 
-To install the original plugin instead, use `Tu2525/GeminiClaude`.
 
 In the desktop app, where `/plugin` does not run: click + next to the prompt box, then Plugins, Add marketplace with `emarkoz/GeminiClaude`, then Add plugin.
 
@@ -151,7 +150,6 @@ Robustness fixes by **Edgar Marcos** ([@emarkoz](https://github.com/emarkoz)):
 - **Tests for the paths that had none:** the `askOnSpawn` picker, `/gemini` and `/gemini log`, the agents pane, the band's Details and Hide buttons, and the fallback to agy's install folder when it is not on the `PATH` (tests 31 to 39).
 - **Regression tests** for the hang, the parallel usage count and the failed cleanup write (tests 25 to 27), and the README and PLAN now match the code (30-minute cap, `stream-json`).
 
-Original plugin by [Tu2525](https://github.com/Tu2525/GeminiClaude).
 
 ## Licence
 
