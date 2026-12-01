@@ -134,7 +134,7 @@ Las pruebas de [register.test.tsx](GeminiClaude/hooks/register.test.tsx) usan sa
 
 ## Mejoras de este fork
 
-Correcciones de robustez de **Edgar Marcos** ([@emarkoz](https://github.com/emarkoz)), hechas con Claude Code:
+Correcciones de robustez de **Edgar Marcos** ([@emarkoz](https://github.com/emarkoz)):
 
 - **No se pierden escrituras de ejecuciones paralelas.** Las actualizaciones de la lista de ejecuciones recientes, del contador de uso y del log de depuración pasan por colas, así que los agentes que terminan a la vez ya no sobrescriben las entradas de los demás.
 - **La barra nunca se queda en "running".** Cada paso de limpieza tras una ejecución está protegido por separado, así que un fallo al escribir en el store ya no deja una ejecución terminada como si siguiera en marcha.
