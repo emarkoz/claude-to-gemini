@@ -11,7 +11,7 @@ The goal is for Gemini models, mainly Hydrogen as a cheaper stand-in for Haiku, 
 
 ## Status (2026-11-14)
 
-- [x] Mod `GeminiClaude` written; it validates and type-checks.
+- [x] Mod `c2g` written; it validates and type-checks.
 - [x] agy 1.5.9 installed and signed in; smoke test passed (hydrogen-low)
 - [x] Mod tried against real agy output (2026-11-14): the `agy models` parser against the real table (18 slugs, the "Fetching available models..." line skipped), and the success and error JSON envelopes
 - [x] Mod moved somewhere every session loads it (see step 4)
@@ -19,7 +19,7 @@ The goal is for Gemini models, mainly Hydrogen as a cheaper stand-in for Haiku, 
 
 ## The mod
 
-The source is in `GeminiClaude/`. It is installed from this folder as the marketplace plugin `GeminiClaude@GeminiClaude`, so every session (CLI and desktop) loads it; run `/reload-plugins` after edits. It has these files:
+The source is in `c2g/`. It is installed from this folder as the marketplace plugin `c2g@c2g`, so every session (CLI and desktop) loads it; run `/reload-plugins` after edits. It has these files:
 
 - `.claude-plugin/plugin.json`: the manifest, plus two options, `askOnSpawn` and `autoHaiku` (both default off). With `autoHaiku` on, the arne judge reads each main-thread Agent brief and a tier-S one runs on Haiku.
 - `hooks/hooks.json`: points to `./register.tsx`.
@@ -28,7 +28,7 @@ The source is in `GeminiClaude/`. It is installed from this folder as the market
 
 What it does:
 
-1. **At session start** it runs `agy models` and registers the tool `mcp__GeminiClaude__delegate`. The tool's schema is always in the prompt and lists the models, and its description tells Claude to consider Gemini whenever it would spawn a subagent.
+1. **At session start** it runs `agy models` and registers the tool `mcp__c2g__delegate`. The tool's schema is always in the prompt and lists the models, and its description tells Claude to consider Gemini whenever it would spawn a subagent.
 2. **Before a main-thread Agent call** it asks "Claude (type) or Gemini model?", but only when `askOnSpawn` is turned on. By default Claude chooses Gemini itself, guided by a section the mod adds to the system prompt (`prompt.compose`). When asking, up to 3 models are offered, Hydrogen and Argon first, and you can type any other slug. If you pick Gemini, agy runs the task and its reply comes back as the subagent's result.
 3. **Band above the prompt:** shows "ready · N models", the running run, or the last run's model, label, seconds, tokens and ✓/✗, with a Hide button; a new run un-hides it.
 4. **Parallel runs:** the tool takes a `tasks` list of 1 to 5 tasks and runs them at once, one agy process each; the replies come back together, each under its task's heading. While several are in flight the band shows "N agents" and one row per agent (label and model); a finished one drops off.
@@ -56,7 +56,7 @@ What it does:
        "deny":  ["command(git push)", "command(git commit)", "command(rm -rf)", "write_file(.git/)"] } }
    ```
    Don't use `--dangerously-skip-permissions`.
-4. **Make the mod load in every session.** Done: installed as `GeminiClaude@GeminiClaude` from a folder marketplace (`GeminiClaude/.claude-plugin/marketplace.json`), read straight from this folder in the CLI and the desktop app. After edits run `/reload-plugins`. The old skills-folder junction did not load and was removed.
+4. **Make the mod load in every session.** Done: installed as `c2g@c2g` from a folder marketplace (`c2g/.claude-plugin/marketplace.json`), read straight from this folder in the CLI and the desktop app. After edits run `/reload-plugins`. The old skills-folder junction did not load and was removed.
 5. **Trial it.** Give the same small task to Hydrogen and to Haiku, then compare the result and the speed. Claude reviews any Gemini diff before committing.
 
 ## Known limits

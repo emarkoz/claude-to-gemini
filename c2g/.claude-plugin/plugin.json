@@ -1,9 +1,9 @@
 {
-  "name": "GeminiClaude",
-  "version": "0.1.9",
+  "name": "c2g",
+  "version": "0.2.0",
   "author": { "name": "Edgar Marcos", "url": "https://github.com/emarkoz" },
   "license": "MIT",
-  "repository": "https://github.com/emarkoz/GeminiClaude",
+  "repository": "https://github.com/emarkoz/claude-to-gemini",
   "types": "./types/index.d.ts",
   "description": "Offer Gemini models (Antigravity CLI, agy) alongside Claude subagents",
   "userConfig": {

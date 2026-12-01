@@ -39,7 +39,7 @@ const READ_ONLY = '{"permissions":{"deny":["write_file(*)","command(*)","mcp(*)"
 const LOCAL = 'C:\\L'
 const BAND = (surface: 'terminal' | 'desktop') =>
   ({
-    plugin: 'GeminiClaude',
+    plugin: 'c2g',
     component: 'AbovePrompt',
     surface,
     props: {
@@ -107,9 +107,9 @@ async function boot(
   on('session.start', (_: any, e: any) => ({ cwd: e.cwd }))
   await $.session.start({ cwd, surface: 'terminal', isInteractive: true })
   const delegate = (model: string, prompt: string, description = 'd') =>
-    $.tool.call({ tool: 'mcp__GeminiClaude__delegate', tasks: [{ model, description, prompt }] })
+    $.tool.call({ tool: 'mcp__c2g__delegate', tasks: [{ model, description, prompt }] })
   const batch = (tasks: { model: string; description: string; prompt: string }[]) =>
-    $.tool.call({ tool: 'mcp__GeminiClaude__delegate', tasks })
+    $.tool.call({ tool: 'mcp__c2g__delegate', tasks })
   const runs = () => argvs.filter(a => a[1] === '-p')
   return { argvs, tools, status, delegate, batch, runs }
 }
@@ -287,7 +287,7 @@ test('13 a run left active before a reload is not shown as running', async ($, o
   // The stored value answers once (what the previous process left); later reads fall to the kit's own state.
   let stale = true
   on('state.get', (_: any, e: any, next: any) => {
-    if (e.plugin === 'GeminiClaude' && e.key === 'running' && stale) {
+    if (e.plugin === 'c2g' && e.key === 'running' && stale) {
       stale = false
       return { value: { value: [{ id: 1, model: MODEL, label: 'old run' }], version: 1 } }
     }
@@ -361,7 +361,7 @@ test('17 auto: the arne judge picks family and effort from the brief', async ($,
   on('model.complete', (_: any, e: any) => (asked.push(e), { value: { text: verdict, isAnswered: true } as any }))
   const t = await boot($, on)
   const go = async (model?: string) => {
-    await $.tool.call({ tool: 'mcp__GeminiClaude__delegate', tasks: [{ ...(model ? { model } : {}), description: 'd', prompt: 'find X' }] })
+    await $.tool.call({ tool: 'mcp__c2g__delegate', tasks: [{ ...(model ? { model } : {}), description: 'd', prompt: 'find X' }] })
     return t.runs().at(-1)![4]
   }
   expect(await go()).toBe('gemini-4-hydrogen-low')
@@ -690,7 +690,7 @@ test('37 band buttons: Details opens the pane, Hide hides it, the next run bring
 
 const PANE_EL = (surface: 'terminal' | 'desktop') =>
   ({
-    plugin: 'GeminiClaude',
+    plugin: 'c2g',
     component: 'Pane',
     requestId: 'gemini-runs',
     surface,
@@ -710,7 +710,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
     const t = await boot($, on, () => ((ran = true), { exitCode: 0, stdout: ONE_TOOL, stderr: '' }))
     let ui = await $.ui.mount(PANE_EL(surface))
     expect(await ui.find({ type: 'Text', text: /No Gemini runs yet/ })).toBeTruthy()
-    expect(await ui.find({ type: 'Text', text: /GeminiClaude v0.1.9/ })).toBeTruthy()
+    expect(await ui.find({ type: 'Text', text: /c2g v0.2.0/ })).toBeTruthy()
     await ui.unmount()
 
     await t.delegate(MODEL, 'x', 'pane run')

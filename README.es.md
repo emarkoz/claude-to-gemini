@@ -1,6 +1,8 @@
-# GeminiClaude
+# (C2G) Claude-to-Gemini
 
 [English](README.md) · Español
+
+Repositorio: [emarkoz/claude-to-gemini](https://github.com/emarkoz/claude-to-gemini). El plugin se instala como `c2g`.
 
 Un plugin de Claude Code que permite a Claude pasar trabajo rutinario a los modelos Gemini de Google. Claude escribe las instrucciones, la [CLI de Antigravity](https://antigravity.google/docs/getting-started/?tab=cli) (`agy`) las ejecuta en un modelo Gemini y la respuesta vuelve a Claude como el resultado de un subagente.
 
@@ -15,7 +17,7 @@ Un plugin de Claude Code que permite a Claude pasar trabajo rutinario a los mode
 
 ## Qué incluye
 
-- **Una herramienta `delegate` para Claude.** Claude llama a `mcp__GeminiClaude__delegate` con un modelo, una etiqueta corta e instrucciones completas. El plugin también añade una sección breve al prompt del sistema para que Claude considere Gemini cada vez que vaya a iniciar un subagente.
+- **Una herramienta `delegate` para Claude.** Claude llama a `mcp__c2g__delegate` con un modelo, una etiqueta corta e instrucciones completas. El plugin también añade una sección breve al prompt del sistema para que Claude considere Gemini cada vez que vaya a iniciar un subagente.
 - **Ejecuciones en paralelo.** Una llamada acepta hasta 5 tareas y las ejecuta a la vez, con un proceso `agy` por tarea. Las respuestas vuelven juntas, cada una bajo el título de su tarea.
 - **Una barra sobre el prompt.** Muestra qué agentes Gemini están en marcha y, después, el modelo, el tiempo, los tokens y el resultado de la última ejecución. Pulsa Hide para ocultarla; la siguiente ejecución la vuelve a mostrar.
 - **Un selector opcional.** Activa `askOnSpawn` y se te preguntará "¿Claude o Gemini?" cada vez que Claude inicie un subagente.
@@ -32,17 +34,17 @@ Probado en Windows 11 con agy 1.5.9. Debería funcionar en otras plataformas sie
 En el prompt de una sesión de Claude Code en la terminal:
 
 ```
-/plugin install GeminiClaude --marketplace emarkoz/GeminiClaude
+/plugin install c2g --marketplace emarkoz/claude-to-gemini
 ```
 
 Responde `y` para añadir el marketplace y elige un ámbito. O desde una shell:
 
 ```bash
-claude plugin install GeminiClaude --marketplace emarkoz/GeminiClaude
+claude plugin install c2g --marketplace emarkoz/claude-to-gemini
 ```
 
 
-En la app de escritorio, donde `/plugin` no funciona: haz clic en + junto al cuadro del prompt, luego en Plugins, Add marketplace con `emarkoz/GeminiClaude` y después Add plugin.
+En la app de escritorio, donde `/plugin` no funciona: haz clic en + junto al cuadro del prompt, luego en Plugins, Add marketplace con `emarkoz/claude-to-gemini` y después Add plugin.
 
 ## Configurar agy
 
@@ -102,7 +104,7 @@ Cada ejecución de Gemini empieza de cero: ve el directorio de trabajo pero nada
 
 - **Claude espera al lote.** Las ejecuciones no van en segundo plano: una llamada vuelve cuando termina su última tarea.
 - **30 minutos por tarea.** Pasado ese tiempo la ejecución se corta, incluso si ha dejado de producir salida.
-- **5 tareas por llamada, 5 procesos agy a la vez.** En una sesión no corren más de 5 ejecuciones de `agy` al mismo tiempo, sumando llamadas a `delegate` y subagentes enviados a Gemini; las que pasan de ahí esperan una plaza libre y la barra las muestra en cola. 5 es una estimación de lo que aguanta el límite de uso del plan, ya que Google no lo publica. Es una sola constante, `MAX_PARALLEL`, en [register.tsx](GeminiClaude/hooks/register.tsx).
+- **5 tareas por llamada, 5 procesos agy a la vez.** En una sesión no corren más de 5 ejecuciones de `agy` al mismo tiempo, sumando llamadas a `delegate` y subagentes enviados a Gemini; las que pasan de ahí esperan una plaza libre y la barra las muestra en cola. 5 es una estimación de lo que aguanta el límite de uso del plan, ya que Google no lo publica. Es una sola constante, `MAX_PARALLEL`, en [register.tsx](c2g/hooks/register.tsx).
 - **El límite es por sesión.** Otra sesión de Claude Code, incluida la sesión gestora de Haiku, ejecuta su propia copia del plugin con sus propias 5 plazas.
 - **Un solo árbol de trabajo.** Las tareas en paralelo editan la misma carpeta, así que asígnales archivos que no se solapen.
 - **Sin seguimiento.** Una ejecución de Gemini no se puede continuar; una segunda pregunta es una ejecución nueva.
@@ -111,7 +113,7 @@ Cada ejecución de Gemini empieza de cero: ve el directorio de trabajo pero nada
 
 ## Cómo funciona
 
-El plugin es un único módulo de hooks, [GeminiClaude/hooks/register.tsx](GeminiClaude/hooks/register.tsx).
+El plugin es un único módulo de hooks, [c2g/hooks/register.tsx](c2g/hooks/register.tsx).
 
 1. Al iniciar la sesión ejecuta `agy models` y registra la herramienta `delegate` con esos identificadores de modelo.
 2. Para cada tarea ejecuta `agy -p "<instrucciones>" --model <modelo> --output-format stream-json` y sigue sus eventos: la herramienta que está usando, el recuento de tokens y el evento final con la respuesta, cualquier error y el uso de tokens.
@@ -122,14 +124,14 @@ El plugin es un único módulo de hooks, [GeminiClaude/hooks/register.tsx](Gemin
 ## Desarrollo
 
 ```bash
-claude plugin validate GeminiClaude
+claude plugin validate c2g
 ```
 
 ```bash
-claude plugin test GeminiClaude
+claude plugin test c2g
 ```
 
-Las pruebas de [register.test.tsx](GeminiClaude/hooks/register.test.tsx) usan salida real de `agy` como datos de prueba. Para ejecutar el plugin desde una copia local, inicia Claude Code con `claude --plugin-dir GeminiClaude`.
+Las pruebas de [register.test.tsx](c2g/hooks/register.test.tsx) usan salida real de `agy` como datos de prueba. Para ejecutar el plugin desde una copia local, inicia Claude Code con `claude --plugin-dir c2g`.
 
 ## Mejoras de este fork
 

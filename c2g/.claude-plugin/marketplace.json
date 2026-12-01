@@ -1,13 +1,13 @@
 {
-  "name": "GeminiClaude",
+  "name": "c2g",
   "owner": { "name": "Edgar Marcos" },
-  "description": "GeminiClaude: run Claude Code subagents on Gemini models through agy.",
+  "description": "claude-to-gemini (C2G): run Claude Code subagents on Gemini models through agy.",
   "plugins": [
     {
-      "name": "GeminiClaude",
+      "name": "c2g",
       "source": "./",
       "description": "Offer Gemini models (Antigravity CLI, agy) alongside Claude subagents",
-      "version": "0.1.9"
+      "version": "0.2.0"
     }
   ]
 }

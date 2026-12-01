@@ -2,6 +2,8 @@
 
 English · [Español](README.es.md)
 
+Repository: [emarkoz/claude-to-gemini](https://github.com/emarkoz/claude-to-gemini). The plugin installs as `c2g`.
+
 A Claude Code plugin that lets Claude hand routine work to Google's Gemini models. Claude writes the brief, the [Antigravity CLI](https://antigravity.google/docs/getting-started/?tab=cli) (`agy`) runs it on a Gemini model, and the reply comes back to Claude like a subagent's result.
 
 Use it to keep Claude usage for the work that needs Claude. Searches across many files, first-pass reviews and simple edits go to Gemini, which runs on your Google AI plan instead.
@@ -15,7 +17,7 @@ Use it to keep Claude usage for the work that needs Claude. Searches across many
 
 ## What you get
 
-- **A `delegate` tool for Claude.** Claude calls `mcp__GeminiClaude__delegate` with a model, a short label and a complete brief. The plugin also adds a short section to the system prompt so Claude knows to weigh Gemini whenever it would start a subagent.
+- **A `delegate` tool for Claude.** Claude calls `mcp__c2g__delegate` with a model, a short label and a complete brief. The plugin also adds a short section to the system prompt so Claude knows to weigh Gemini whenever it would start a subagent.
 - **Parallel runs.** One call takes up to 5 tasks and runs them at the same time, one `agy` process each. The replies come back together, each under its task's heading.
 - **A band above the prompt.** It shows which Gemini agents are running, then the last run's model, time, tokens and whether it succeeded. Press Hide to put it away; the next run brings it back.
 - **An optional picker.** Turn on `askOnSpawn` and you are asked "Claude or Gemini?" each time Claude starts a subagent.
@@ -32,17 +34,17 @@ Tested on Windows 11 with agy 1.5.9. Other platforms should work wherever `agy` 
 At the prompt of a Claude Code terminal session:
 
 ```
-/plugin install GeminiClaude --marketplace emarkoz/GeminiClaude
+/plugin install c2g --marketplace emarkoz/claude-to-gemini
 ```
 
 Answer `y` to add the marketplace, then pick a scope. Or from a shell:
 
 ```bash
-claude plugin install GeminiClaude --marketplace emarkoz/GeminiClaude
+claude plugin install c2g --marketplace emarkoz/claude-to-gemini
 ```
 
 
-In the desktop app, where `/plugin` does not run: click + next to the prompt box, then Plugins, Add marketplace with `emarkoz/GeminiClaude`, then Add plugin.
+In the desktop app, where `/plugin` does not run: click + next to the prompt box, then Plugins, Add marketplace with `emarkoz/claude-to-gemini`, then Add plugin.
 
 ## Set up agy
 
@@ -102,7 +104,7 @@ Each Gemini run starts cold: it sees the working directory but nothing of your c
 
 - **Claude waits for the batch.** Runs are not in the background: a call returns when its last task finishes.
 - **30 minutes per task.** A run is cut off after that, even one that has stopped writing output.
-- **5 tasks per call, 5 agy processes at a time.** No more than 5 `agy` runs go at once in a session, across `delegate` calls and Gemini-picked subagents; a run past that waits for a free slot and the band shows it as queued. 5 is a guess at what the plan's rate limit bears, since Google does not publish it. It is one constant, `MAX_PARALLEL`, in [register.tsx](GeminiClaude/hooks/register.tsx).
+- **5 tasks per call, 5 agy processes at a time.** No more than 5 `agy` runs go at once in a session, across `delegate` calls and Gemini-picked subagents; a run past that waits for a free slot and the band shows it as queued. 5 is a guess at what the plan's rate limit bears, since Google does not publish it. It is one constant, `MAX_PARALLEL`, in [register.tsx](c2g/hooks/register.tsx).
 - **The limit is per session.** Another Claude Code session, the Haiku manager session included, runs its own copy of the plugin with its own 5 slots.
 - **One working tree.** Parallel tasks edit the same folder, so give them files that do not overlap.
 - **No follow-ups.** A Gemini run cannot be continued; a second question is a new run.
@@ -111,7 +113,7 @@ Each Gemini run starts cold: it sees the working directory but nothing of your c
 
 ## How it works
 
-The plugin is one hooks module, [GeminiClaude/hooks/register.tsx](GeminiClaude/hooks/register.tsx).
+The plugin is one hooks module, [c2g/hooks/register.tsx](c2g/hooks/register.tsx).
 
 1. At session start it runs `agy models` and registers the `delegate` tool with those slugs.
 2. For each task it runs `agy -p "<brief>" --model <slug> --output-format stream-json` and follows its events: the tool it is on, token counts, and the final result event with the reply, any error, and token usage.
@@ -122,14 +124,14 @@ The plugin is one hooks module, [GeminiClaude/hooks/register.tsx](GeminiClaude/h
 ## Develop
 
 ```bash
-claude plugin validate GeminiClaude
+claude plugin validate c2g
 ```
 
 ```bash
-claude plugin test GeminiClaude
+claude plugin test c2g
 ```
 
-The tests in [register.test.tsx](GeminiClaude/hooks/register.test.tsx) use real `agy` output as fixtures. To run the plugin from a checkout, start Claude Code with `claude --plugin-dir GeminiClaude`.
+The tests in [register.test.tsx](c2g/hooks/register.test.tsx) use real `agy` output as fixtures. To run the plugin from a checkout, start Claude Code with `claude --plugin-dir c2g`.
 
 ## Improvements in this fork
 

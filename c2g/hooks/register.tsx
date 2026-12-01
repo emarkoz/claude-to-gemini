@@ -3,12 +3,12 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import type { Run } from '../types'
 
-const running = atom({ plugin: 'GeminiClaude', key: 'running' } as const, [])
+const running = atom({ plugin: 'c2g', key: 'running' } as const, [])
 /// Finished runs, newest first.
-const recent = atom({ plugin: 'GeminiClaude', key: 'recent' } as const, [])
-const isOpen = atom({ plugin: 'GeminiClaude', key: 'isOpen' } as const, false)
-const isHidden = atom({ plugin: 'GeminiClaude', key: 'isHidden' } as const, false)
-const stepsShown = atom({ plugin: 'GeminiClaude', key: 'stepsShown' } as const, true)
+const recent = atom({ plugin: 'c2g', key: 'recent' } as const, [])
+const isOpen = atom({ plugin: 'c2g', key: 'isOpen' } as const, false)
+const isHidden = atom({ plugin: 'c2g', key: 'isHidden' } as const, false)
+const stepsShown = atom({ plugin: 'c2g', key: 'stepsShown' } as const, true)
 
 // Agent types a Gemini run can't stand in for: a fork needs this conversation,
 // web-fetch stands in for the WebFetch tool.
@@ -21,7 +21,7 @@ const MAX_RUN = 30 * 60_000
 const MAX_STEPS = 25
 const PANE = 'gemini-runs'
 // ponytail: keep in step with plugin.json by hand; no manifest read from a module.
-const VERSION = '0.1.9'
+const VERSION = '0.2.0'
 // Windows caps a command line at 32767 characters, and agy takes the prompt only as an argument.
 const MAX_PROMPT = 30_000
 // ponytail: a guess at what the plan's unpublished rate limit bears; raise it if runs don't get throttled.
@@ -215,7 +215,7 @@ export const register: Register = (on, options) => {
         {(await readLog($)).slice(-6).map(l => (
           <Text key={l.t + l.text} dimColor wrap="truncate-end">{new Date(l.t).toLocaleTimeString()} {l.text}</Text>
         ))}
-        <Text dimColor>GeminiClaude v{VERSION} · /gemini log for more</Text>
+        <Text dimColor>c2g v{VERSION} · /gemini log for more</Text>
       </Box>
     )
   })
@@ -230,7 +230,7 @@ export const register: Register = (on, options) => {
         ? ''
         : ' Standing procedure: a delegate call locks this chat until the Gemini agents finish, so do not call it here. ' +
           'Start a separate session instead with mcp__ccd_session__start_session (initiation "user_asked", ' +
-          'context "fresh", model "haiku", use_worktree false) whose prompt tells it to call mcp__GeminiClaude__delegate ' +
+          'context "fresh", model "haiku", use_worktree false) whose prompt tells it to call mcp__c2g__delegate ' +
           'with the tasks you would have sent (full briefs inside), ' +
           (mode === 'read' ? 'relay what the agents found' : 'review any diff the agents leave') +
           ', and report back ' +
@@ -241,28 +241,28 @@ export const register: Register = (on, options) => {
       (mode === 'read'
         ? 'Gemini runs read-only: it cannot edit, run commands, list directories or search. For reading many files, ' +
           'first-pass review, summaries and comparisons, find the files yourself (Grep, Glob), then consider the ' +
-          'mcp__GeminiClaude__delegate tool instead of a Claude subagent: write a complete brief that names every ' +
+          'mcp__c2g__delegate tool instead of a Claude subagent: write a complete brief that names every ' +
           'file by absolute path, since it starts with no context, and make any edits yourself. '
         : mode === 'project'
           ? `Gemini can write files inside the project folder ${project} ` +
             '(never .git, .claude, CLAUDE.md, .mcp.json, .vscode, .github or other agent and editor config), but cannot run commands, ' +
             'list directories or search. To save your own work on routine, self-contained jobs (drafting files, ' +
             'simple edits, generating SVG or code, first-pass review), find the files yourself (Grep, Glob), then ' +
-            'consider the mcp__GeminiClaude__delegate tool: write a complete brief naming every file by absolute ' +
+            'consider the mcp__c2g__delegate tool: write a complete brief naming every file by absolute ' +
             'path, including where to write. Gemini is not reliable: always read what it wrote, fix every mistake ' +
             'yourself (wrong or invented content, broken layout, files it skipped), and tell the user what you fixed. '
           : 'For routine, self-contained work (searching, reading many files, simple edits, first-pass review), ' +
-          'consider the mcp__GeminiClaude__delegate tool instead of a Claude subagent: write a complete brief, ' +
+          'consider the mcp__c2g__delegate tool instead of a Claude subagent: write a complete brief, ' +
           'since it starts with no context, and review any diff it leaves. ') +
       'Prefer Claude for design-heavy or ' +
       'conversation-dependent work. If the user names a Gemini model (hydrogen, argon, flash), use it; otherwise leave model out and the arne judge picks model and effort. ' +
       `To have several Gemini agents work at once, list them as \`tasks\` in one call (up to ${MAX_PARALLEL}): ` +
       'they run in parallel, while separate calls run one after another.' +
       manager
-    return { sections: [...out.sections, { id: 'GeminiClaude:delegate', text, scope: 'session' }] }
+    return { sections: [...out.sections, { id: 'c2g:delegate', text, scope: 'session' }] }
   })
 
-  on('tool.call', { tool: 'mcp__GeminiClaude__delegate' }, async ($, e) => {
+  on('tool.call', { tool: 'mcp__c2g__delegate' }, async ($, e) => {
     const { tasks } = e as unknown as { tasks?: Task[] }
     if (!Array.isArray(tasks) || tasks.length === 0 || tasks.length > MAX_PARALLEL)
       return { result: `Give 1 to ${MAX_PARALLEL} tasks in \`tasks\`, each with model, description and prompt.` }
