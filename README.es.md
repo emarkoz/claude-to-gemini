@@ -41,7 +41,6 @@ Responde `y` para añadir el marketplace y elige un ámbito. O desde una shell:
 claude plugin install GeminiClaude --marketplace emarkoz/GeminiClaude
 ```
 
-Para instalar el plugin original, usa `Tu2525/GeminiClaude`.
 
 En la app de escritorio, donde `/plugin` no funciona: haz clic en + junto al cuadro del prompt, luego en Plugins, Add marketplace con `emarkoz/GeminiClaude` y después Add plugin.
 
@@ -151,7 +150,6 @@ Correcciones de robustez de **Edgar Marcos** ([@emarkoz](https://github.com/emar
 - **Pruebas para lo que no tenía ninguna:** el selector `askOnSpawn`, `/gemini` y `/gemini log`, el panel de agentes, los botones Details y Hide de la barra, y el uso de la carpeta de instalación de agy cuando no está en el `PATH` (pruebas 31 a 39).
 - **Pruebas de regresión** para el bloqueo, el recuento de uso en paralelo y la escritura de limpieza fallida (pruebas 25 a 27); además, el README y el PLAN coinciden ahora con el código (límite de 30 minutos, `stream-json`).
 
-Plugin original de [Tu2525](https://github.com/Tu2525/GeminiClaude).
 
 ## Licencia
 
