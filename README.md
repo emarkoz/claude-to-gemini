@@ -134,7 +134,7 @@ The tests in [register.test.tsx](GeminiClaude/hooks/register.test.tsx) use real 
 
 ## Improvements in this fork
 
-Robustness fixes by **Edgar Marcos** ([@emarkoz](https://github.com/emarkoz)), made with Claude Code:
+Robustness fixes by **Edgar Marcos** ([@emarkoz](https://github.com/emarkoz)):
 
 - **No lost writes from parallel runs.** Updates to the recent-runs list, the usage counter and the debug log now go through queues, so agents finishing at the same time no longer overwrite each other's entries.
 - **The band never sticks on "running".** Each cleanup step after a run is guarded on its own, so a failed store write can no longer leave a finished run shown as running.
